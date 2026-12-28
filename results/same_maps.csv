@@ -1,0 +1,7 @@
+compared,files_or_pixels,result
+"New program: five depths each by itself, together, and from the shared disk (five set-ups)",1480 files each,the same bytes in every set-up
+New program on a B200 against the same program on a B300,27 files (three published pieces of PHerc. 841),the same bytes
+"Reader V5, new against released program, middle depth, PHerc. 1545",20.6 million pixels,8.5% differ by one step of 254; all but 24 pixels within two steps; largest difference 55
+"Reader V5, pixels that change side at a cutoff of 102",20.6 million pixels,2846 (0.014%)
+"Reader V5, pixels that change side at a cutoff of 64",20.6 million pixels,136166 (0.66%)
+"Reader V3, new against released program, middle depth, PHerc. 1545",20.6 million pixels,"1.0% differ by one step, none by more"

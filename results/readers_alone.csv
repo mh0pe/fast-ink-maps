@@ -1,0 +1,6 @@
+program,date,measured_on,ms_for_a_pair_of_squares_both_readers,note
+"new program, readers alone, no scan to fetch",2026-12-25,squares of PHerc. 841,3.76,"16 squares of V5 and 32 of V3 at a time"
+"new program, this folder",2026-12-28,squares of PHerc. 841,3.78 and 3.78,"two rounds"
+"older program, with an averaging step for V3 that isn't in this folder",2026-12-25,one piece of PHerc. 841 (200 squares of each reader),35.0,"drawing time read in tenths of a second, so steps of 1 ms"
+"older program, this folder (PyTorch's own normalization)",2026-12-28,the same piece,35.0 and 36.0,"layers unpacked on the card, as on 25 December"
+"older program, this folder (PyTorch's own normalization)",2026-12-28,the same piece,37.0 and 36.0,"layers unpacked by the processor"

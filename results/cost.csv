@@ -1,0 +1,8 @@
+what,when_utc,dollars_for_1000_cm2_at_five_depths,sheet_cm2,kind
+"Card time, older program: both released readers in one, with an averaging step for V3 that isn't in this folder, live from the public store",2026-12-27,12.49,152.6,"one depth timed (364.91 s), times five"
+"Card time, new program, each depth by itself",2026-12-27,2.11,152.6,timed
+"Card time, new program, a sheet's depths together, first run",2026-12-27,1.74,152.6,timed
+"Card time, new program, a sheet's depths together, second run",2026-12-27,1.62,152.6,timed
+"Everything in, the two released programs on a rented B300 billed by the second",2026-12-24,48.70,76,"a small job, start counted; one depth, times five; the second half of the older reader taken as long as the first"
+"Everything in, new program, live from the public store",2026-12-25,3.19,23265,"whole scrolls: machine hours from start to stop, idle time and starts included"
+"Everything in, new program, from a shared fast disk (that program is not in this folder)",2026-12-26,2.11,21447,"whole scrolls: machine hours from start to stop, idle time, starts, fetching and disk included"
