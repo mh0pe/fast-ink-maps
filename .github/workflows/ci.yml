@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tests, CPU build, charts & docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Ensure origin/main ref is available
+        run: git fetch origin main:refs/remotes/origin/main
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install system fonts and Python dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          python -m pip install --upgrade pip
+          pip install numpy pytest Pillow
+
+      - name: Compile cut_on_card CPU shared library check
+        run: g++ -O2 -std=c++17 -ffp-contract=off -fopenmp -fPIC -shared cut_on_card/cut_cpu.cpp -o /tmp/libcut_cpu.so
+
+      - name: Run pytest suite and baseline invariants
+        run: PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests
+
+      - name: Verify chart generation script
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python results/charts.py
+          git checkout -- results/*.png
+
+      - name: Validate Markdown links, TOC anchors, code fences, and ADDITIONS.md examples
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          root = Path(".").resolve()
+
+          def github_slug(heading_text: str) -> str:
+              # Strip inline Markdown links/code/emphasis while keeping visible characters
+              t = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading_text)
+              t = t.replace("`", "").replace("*", "").replace("_", "_")
+              t = t.strip().lower()
+              t = re.sub(r"[^\w -]", "", t)
+              return t.replace(" ", "-")
+
+          def parse_markdown(path: Path):
+              lines = path.read_text(encoding="utf-8").splitlines()
+              in_fence = False
+              untagged = []
+              headings = set()
+              slug_counts = {}
+              prose_lines = []
+              for idx, line in enumerate(lines, start=1):
+                  m_fence = re.match(r"^(\s*)(`{3,}|~{3,})(.*)$", line)
+                  if m_fence:
+                      tag = m_fence.group(3).strip()
+                      if not in_fence:
+                          in_fence = True
+                          if not tag:
+                              untagged.append(idx)
+                      else:
+                          in_fence = False
+                      continue
+                  if not in_fence:
+                      prose_lines.append(line)
+                      m_head = re.match(r"^#{1,6}\s+(.+?)\s*$", line)
+                      if m_head:
+                          base = github_slug(m_head.group(1))
+                          cnt = slug_counts.get(base, 0)
+                          slug_counts[base] = cnt + 1
+                          headings.add(base if cnt == 0 else f"{base}-{cnt}")
+              return lines, in_fence, untagged, headings, "\n".join(prose_lines)
+
+          # 1. Check README.md line 1 title, line 3 worklog crosslink, fences, and #anchor links
+          readme_path = root / "README.md"
+          r_lines, r_unclosed, r_untagged, r_headings, r_prose = parse_markdown(readme_path)
+          assert r_lines[0] == "# Ink maps of a scroll seven times faster, from traced sheets, on one card", (
+              f"Unexpected README line 1: {r_lines[0]!r}"
+          )
+          assert r_lines[2] == "*Part of my [Vesuvius Challenge work log](https://github.com/mh0pe/vesuvius-worklog).*", (
+              f"Unexpected README line 3: {r_lines[2]!r}"
+          )
+          assert not r_unclosed, "Unclosed fenced code block in README.md"
+          assert not r_untagged, f"Untagged fenced code blocks in README.md at lines: {r_untagged}"
+
+          link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+          for m in link_re.finditer(r_prose):
+              target = m.group(1).strip().split()[0]
+              if target.startswith("#"):
+                  anchor = target[1:]
+                  assert anchor in r_headings, f"Broken #anchor in README.md: {target} (known: {sorted(r_headings)})"
+
+          # 2. Validate relative links across all non-hidden *.md files (and fences in ADDITIONS.md)
+          md_files = sorted(
+              p for p in root.rglob("*.md")
+              if not any(part.startswith(".") for part in p.relative_to(root).parts)
+          )
+          for md in md_files:
+              _, unclosed, untagged, _, prose = parse_markdown(md)
+              if md.name in ("README.md", "ADDITIONS.md"):
+                  assert not unclosed, f"Unclosed code fence in {md}"
+                  assert not untagged, f"Untagged code fence in {md} at lines {untagged}"
+              for m in link_re.finditer(prose):
+                  raw = m.group(1).strip().split()[0]
+                  if raw.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  rel_part, *frag = raw.split("#", 1)
+                  if not rel_part:
+                      continue
+                  resolved = (md.parent / rel_part).resolve()
+                  assert resolved.exists(), f"Broken relative link in {md.relative_to(root)}: {raw} -> {resolved}"
+                  if frag and resolved.is_file() and resolved.suffix.lower() == ".md":
+                      _, _, _, target_headings, _ = parse_markdown(resolved)
+                      assert frag[0] in target_headings, (
+                          f"Broken cross-file anchor in {md.relative_to(root)}: {raw}"
+                      )
+
+          # 3. Execute ADDITIONS.md runnable Python examples and verify stdout matches expected output
+          add_txt = (root / "ADDITIONS.md").read_text(encoding="utf-8")
+          blocks = re.findall(r"```(python|text)\n(.*?)```", add_txt, flags=re.S)
+          assert len(blocks) == 4, f"Expected 2 python + 2 text blocks in ADDITIONS.md, found {len(blocks)}"
+          for i in range(0, len(blocks), 2):
+              assert blocks[i][0] == "python" and blocks[i + 1][0] == "text"
+              out = subprocess.check_output([sys.executable, "-c", blocks[i][1]], cwd=str(root), text=True)
+              assert out.strip() == blocks[i + 1][1].strip(), (
+                  f"ADDITIONS.md example {i // 2 + 1} output drift:\nGOT:\n{out}\nEXPECTED:\n{blocks[i + 1][1]}"
+              )
+
+          print(f"Validated {len(md_files)} Markdown files, {len(r_headings)} README headings, and ADDITIONS.md snippets.")
+          PY

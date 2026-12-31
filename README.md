@@ -2,9 +2,32 @@
 
 *Part of my [Vesuvius Challenge work log](https://github.com/mh0pe/vesuvius-worklog).*
 
-To look for ink in a scroll, its traced sheets are cut out of the scan and drawn with an ink reader, usually at several depths. With the two public readers this is slow. Make the readers faster, and the card waits for the scan instead.
+[![CI](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml/badge.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](https://www.python.org/)
+[![CUDA: B200 | B300 | A100](https://img.shields.io/badge/CUDA-B200%20%7C%20B300%20%7C%20A100-76B900.svg)](#prerequisites)
 
-The host fetches and unpacks the scan's blocks. The GPU cuts the layers and draws both sides of each sheet with **Reader V5 and Reader V3**. The build supports **NVIDIA B200 (`sm_100`) and B300 (`sm_103`)**. On one B200 it draws 36 sheets of PHerc. 1545 at five depths in 255 and 236 seconds, for $1.74 and $1.62 of card time per 1,000 cm². The older program ran the released readers together and reproduced their maps exactly. We timed it at one depth and multiplied by five for the comparison below.
+To look for ink in a carbonized Herculaneum papyrus scroll, traced 3D sheet surfaces (`tifxyz` coordinate meshes storing `(X, Y, Z)` positions on an 8-voxel grid) are sliced out of 3D X-ray micro-CT scroll volumes (`OME-Zarr` pyramids and `vc-delta3d`-compressed `.vcd3d.zarr` block archives) and evaluated with 3D ink-detection neural networks, usually across several surface-normal depth offsets. With the two public ink readers this is slow. Make the readers faster, and the GPU waits for the CT scan download instead.
+
+The host streams and unpacks only the touched CT blocks. The GPU cuts the 3D surface slabs directly on the card and draws both front and back sides of each sheet with **Reader V5** ([`DomRusso2/reader-v5`](https://github.com/DomRusso2/reader-v5)) and **Reader V3** ([`ScrollPrize/villa`](https://github.com/ScrollPrize/villa)). The primary build targets NVIDIA Blackwell **B200 (`sm_100`) and B300 (`sm_103`)** CUDA compute capabilities, with an additive Ampere **A100 (`sm_80`)** kernel suite in [`ten/a100/README.md`](ten/a100/README.md). On one B200 it draws 36 sheets of PHerc. 1545 at five depths in 255 and 236 seconds, for $1.74 and $1.62 of card time per 1,000 cm². The older program ran the released readers together and reproduced their maps exactly. We timed it at one depth and multiplied by five for the comparison below.
+
+## Table of Contents
+
+- [Are the maps the same?](#are-the-maps-the-same)
+- [What made it faster](#what-made-it-faster)
+- [What the whole workflow cost](#what-the-whole-workflow-cost)
+- [Prerequisites](#prerequisites)
+- [Quick Start & Installation](#quick-start--installation)
+  - [1. Run offline unit and invariant tests](#1-run-offline-unit-and-invariant-tests)
+  - [2. Build and self-check on B200 or B300](#2-build-and-self-check-on-b200-or-b300)
+  - [3. Render your own traced sheets](#3-render-your-own-traced-sheets)
+  - [4. Drawing independent jobs on one GPU](#4-drawing-independent-jobs-on-one-gpu)
+  - [5. Custom network steps, Ampere A100, additive modules, and proofs](#5-custom-network-steps-ampere-a100-additive-modules-and-proofs)
+- [Limits](#limits)
+  - [When not to use this](#when-not-to-use-this)
+- [Contributing & Support](#contributing--support)
+- [Credit and license](#credit-and-license)
+- [How it was made](#how-it-was-made)
 
 ![Five depths on a B200 across all seven matched 36-sheet runs, from the 1,825 s projected baseline down to 255 s / 236 s grouped from S3 and 264 s / 234 s from pre-staged disk.](results/five-depths.png)
 
@@ -16,15 +39,15 @@ The host fetches and unpacks the scan's blocks. The GPU cuts the layers and draw
 | **This program, a sheet's depths together (run 1 and run 2)** | **255 s and 236 s** | **7.2 and 7.7** | **11.7 GB** | **$1.74 and $1.62** |
 | Pre-staged shared disk + 37-layer five-depth cut (historical¹) | 264 s and 234 s | 6.9 and 7.8 | 0.0 GB live (7.7 GB disk) | $1.81 and $1.60 |
 
-Timed on 27 December 2026 at $3.76 an hour for a B200 on spot. A test script drove the same readers and cutter across every row; all six new-program runs produced byte-identical outputs across all 1,480 files. Counting the older program's ~17 s startup once instead of five times gives **6.9× and 7.4×** for the grouped-depths S3 runs (**7.5×** for run 2 from pre-staged disk). ¹ The shared-disk prefetch daemon and 37-layer cutter are historical production components outside this standalone package.
+Timed on 27 December 2026 at $3.76 an hour for a B200 on spot. A test script drove the same readers and cutter across every row; all six new-program runs produced byte-identical outputs across all 1,480 files. Counting the older program's ~17 s startup once instead of five times gives **6.9× and 7.4×** for the grouped-depths S3 runs (**7.5×** for run 2 from pre-staged disk). ¹ The shared-disk prefetch daemon and 37-layer cutter are historical production components outside the baseline B200 standalone runner; additive ports live in [`ADDITIONS.md`](ADDITIONS.md).
 
-**What the older program is.** It runs both released readers in one go and gives their exact maps, so it was already faster than running the two one after the other. In the timing above it also held an averaging step of ours for Reader V3 that isn't in this folder. The version here (`fast_kit/both5.py`) uses PyTorch's own normalization in its place. On one piece of PHerc. 841 that made no difference we could measure: 35 to 37 ms a pair of image squares in four runs, against 35.0 before, on a clock that moves in steps of 1 ms. The 36 sheets weren't drawn again with it. The new program never used that step.
+**What the older program is.** It runs both released readers in one go and gives their exact maps, so it was already faster than running the two one after the other. In the timing above it also held an averaging step of ours for Reader V3 that isn't in this folder. The version here ([`fast_kit/both5.py`](fast_kit/both5.py)) uses PyTorch's own normalization in its place. On one piece of PHerc. 841 that made no difference we could measure: 35 to 37 ms a pair of image squares in four runs, against 35.0 before, on a clock that moves in steps of 1 ms. The 36 sheets weren't drawn again with it. The new program never used that step.
 
 ## Are the maps the same?
 
 - **From run to run, yes.** All 1,480 files were the same bytes across every five-depth setup (separate starts, single start, grouped depths, and pre-staged disk). A B200 and a B300 gave the same bytes on 27 of 27 PHerc. 841 files.
 - **Against the released readers, nearly.** Compared on the middle depth of these 36 PHerc. 1545 sheets (20.6 million pixels). The rewritten readers add numbers in another order. Reader V5 differs by one step of 254 in 8.5% of pixels; all but 24 pixels are within two steps, and the largest difference is 55. Reader V3 differs by one step in 1.0% of pixels, never by more.
-- **Closer to 32-bit float than the released BF16 V5.** On three published PHerc. 841 surfaces, rewritten FP16+FP32-sum V5 has mean absolute error **0.0000183** (max 0.00025) vs **0.00064** (max 0.0040) for released BF16 V5 — **18× to 35× closer to true FP32**. Across 12 PHerc. 841 windows (440,605 px, T4), float16 vs float32 changed **8** binary decisions at 0.50 compared with **5,072** from shifting the tile grid by 96 px (median AUROC change 0.0000).
+- **Closer to 32-bit float (`FP32`) than the released bfloat16 (`BF16`) V5.** On three published PHerc. 841 surfaces, rewritten float16-input + float32-accumulator (`FP16`+`FP32`-sum) V5 has mean absolute error **0.0000183** (max 0.00025) vs **0.00064** (max 0.0040) for released `BF16` V5 — **18× to 35× closer to true `FP32`**. Across 12 PHerc. 841 windows (440,605 px, T4), `FP16` vs `FP32` changed **8** binary decisions at 0.50 compared with **5,072** from shifting the tile grid by 96 px (median AUROC change 0.0000).
 - **Every run checks itself.** It first draws a small known sheet of PHerc. 841, which must come out byte for byte. Otherwise nothing of the run is kept.
 
 ![Reader V5 and Reader V3 pixel flip counts across five thresholds (64, 102, 127, 152, 191 of 254) on 20.6 million pixels of PHerc. 1545.](results/cutoffs.png)
@@ -33,10 +56,10 @@ The figures use the [run timings and downloads](results/speed.csv), [card and wo
 
 ## What made it faster
 
-1. **The two readers, step by step for Blackwell (`ten/`):** **3.46 ms** on a B300 (V5 3.00 ms + V3 0.457 ms, **8.2×** faster than 28.4 ms; 3.55 ms in 2-line replay) and **3.76 ms** on a B200 (**9.3×** faster than 35.0 ms) for a pair of image squares, front and back, when neither has a scan to fetch. Matrix steps (`tcgen05`) run on `sm_100` (B200) and `sm_103` (B300) only; layers are fused so intermediates stay on chip. Separate builds for A100 40GB (`sm_80`: 16.1 ms, 4.6×) and RTX PRO 6000 (`sm_120`: 18.82 ms split-FP16, V5 alone 5.15× slower than B200) are summarized in `results/readers_alone.csv`.
+1. **The two readers, step by step for Blackwell (`ten/`):** **3.46 ms** on a B300 (V5 3.00 ms + V3 0.457 ms, **8.2×** faster than 28.4 ms; 3.55 ms in 2-line replay) and **3.76 ms** on a B200 (**9.3×** faster than 35.0 ms) for a pair of image squares, front and back, when neither has a scan to fetch. Tensor-core matrix steps (`tcgen05`) run on `sm_100` (B200) and `sm_103` (B300) only; layers are fused so intermediates stay on chip. Separate builds for Ampere A100 40GB ([`ten/a100/README.md`](ten/a100/README.md), `sm_80`: 16.1 ms, 4.6×) and RTX PRO 6000 (`sm_120`: 18.82 ms split-FP16, V5 alone 5.15× slower than B200) are summarized in [`results/readers_alone.csv`](results/readers_alone.csv).
 2. **Cutting on the card (`cut_on_card/`):** the host unpacks the scan's blocks while the GPU cuts layers and draws, with no layer files written. On a B300 across 117 windows (210 cm²), cutting dropped from **319 MB and 4.3 CPU-s/cm²** to **10.2–15 MB and 0.16–0.24 CPU-s/cm²** (6.5 s total = **32.3 cm²/s**, 0.55–0.60 ms/cm² GPU), with **70/70** drawn files byte-identical.
 3. **Averages as whole numbers (`ten/base.h`):** each channel average and spread uses fixed-scale integer sums so additions give the same result in any order, can be spread across the GPU and fused with the preceding multiply, and stay independent of batch slot.
-4. **A sheet's depths together, neighbors one after the other (`maps100.py`):** on the full 403-sheet PHerc. 1545 scroll at five depths, block downloads drop from **619.3 GB** (separate depths) → **144.3 GB** (4.3× less, grouped depths) → **69.5 GB** (8.9× less, neighbor sheet order + five-depth cut) → **49.5 GB** (12.5× less, shared disk once).
+4. **A sheet's depths together, neighbors one after the other (`ten/b200/maps100.py`):** on the full 403-sheet PHerc. 1545 scroll at five depths, block downloads drop from **619.3 GB** (separate depths) → **144.3 GB** (4.3× less, grouped depths) → **69.5 GB** (8.9× less, neighbor sheet order + five-depth cut) → **49.5 GB** (12.5× less, shared disk once).
 
 ## What the whole workflow cost
 
@@ -59,64 +82,151 @@ Drawing at five depths, with idle time, machine starts, fetching and disks in th
 - **Two workers & streaming dispatch:** running two independent jobs on one GPU reading live from S3 raised throughput from **2.57 to 4.08 cm²/s** on B200 (**1.59×**, 336/336 files byte-identical; 6.88 cm²/s pre-staged in RAM) and **3.8 to 7.9 cm²/s** on B300 (**2.08×**, GPU busy 57% → 98%). Across nine 26 December scrolls (18,686 cm²), a 4-B200 streaming-queue replay finished in **2.31 h vs 3.61 h** for wave barriers (**1.56×**, saving **$0.56/1,000 cm²**).
 - **Shared-disk results are historical.** The Verda shared-disk cache was used for the December 26 runs. Its portable descriptor-lifetime fix is released and stress-tested in [`mh0pe/vesuvius-accelerators`](https://github.com/mh0pe/vesuvius-accelerators) (formerly `verda-offload`). Live shared-disk validation remains separate from the in-memory cache in this package. See [`ADDITIONS.md`](ADDITIONS.md) for additive multi-arch A100, prefetch, multidepth, and Lean proof modules.
 
-## Use it
+## Prerequisites
 
-Needs one NVIDIA B200 or B300, Ubuntu 22.04 or newer with g++, Python 3.12 or newer with torch 2.16 for CUDA 13.2 and numpy, and internet access. No key.
+- **GPU (full rendering pipeline):** One NVIDIA Blackwell **B200 (`sm_100`)** or **B300 (`sm_103`)** GPU with more than **65 GiB** free VRAM per active worker (80+ GiB recommended; large `4224×4224` sheets can peak around 96.7 GiB VRAM). For NVIDIA Ampere **A100 (`sm_80`)**, use the dedicated build in [`ten/a100/README.md`](ten/a100/README.md).
+- **Operating system & C++/CUDA toolchain:** Ubuntu 22.04 or newer (or compatible Linux) with `g++` (C++17 + OpenMP). `nvcc` 13.2 is picked up automatically if installed locally, or fetched into the work folder by `ten/b200/server.sh`.
+- **Python runtime:** Python 3.12 or newer with `torch` (`2.16.0+cu132`) and `numpy` for GPU rendering (`server.sh` installs any missing helper wheels into `<WORK>/extra` without touching system Python). CPU-only unit tests and chart generation require only `python3 >= 3.12`, `numpy`, `pytest`, and `Pillow` (with DejaVu Sans fonts).
+- **Network access:** Outbound HTTPS access to fetch public model weights, upstream reader code, and Vesuvius Challenge open-data `.vcd3d.zarr` / `OME-Zarr` blocks. No API key or credentials are needed; downloaded setup files are verified by SHA-256.
 
-**First the test: 2 minutes 26 seconds on the B200 we rented, with the compiler and 23 Python packages fetched.** It builds the readers, downloads their weights and code from their authors' pages, draws three published pieces of PHerc. 841 and compares the 27 files with stored sums of this program's own maps:
+## Quick Start & Installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/mh0pe/fast-ink-maps.git && cd fast-ink-maps
+```
+
+### 1. Run offline unit and invariant tests
+
+Run the full CPU unit and baseline-invariant test suite (`tests/test_draw_queue.py` and `tests/test_additions_and_invariants.py`) with `pytest`:
+
+```bash
+python3 -m pytest -q tests
+```
+
+Expected output:
+
+```text
+.............                                                            [100%]
+13 passed in 2.01s
+```
+
+### 2. Build and self-check on B200 or B300
+
+The one-command launcher builds the CUDA kernels for the detected card, downloads upstream reader code and weights into `/tmp/ink/base` (without modifying the host Python installation), renders three published pieces of PHerc. 841, and verifies all 27 output files against stored B300 reference digests (`2 minutes 26 seconds` end-to-end on our rented B200, including compiler and 23 Python packages):
 
 ```bash
 bash ten/b200/server.sh /tmp/ink
 ```
 
-The launcher detects the GPU and builds its libraries. Look for `ANSWER: 27 of 27 files have the approved bytes`. The B300 supplied the reference maps. To build for B300 without a GPU, use `INK_SM=103 bash ten/b200/build100.sh /tmp/ink-build run`. The default offline target is B200. On a host with fewer CPU cores, set `INK_BUILD_TIMEOUT=1800` to allow 30 minutes for the launcher to compile the kernels.
+Expected verification output:
 
-**Then your own sheets:**
-
-```bash
-PYTHONPATH=/tmp/ink/extra python3 "$(cat /tmp/ink/work/active-pack)/maps100.py" /tmp/ink/base sheets.json first-run maps
+```text
+ANSWER: 27 of 27 files have the approved bytes, 27 the approved numbers
+files with other numbers: []
 ```
 
-Use the same Python as the test. The completed build path is recorded in `/tmp/ink/work/active-pack`.
+The B300 supplied the reference maps (`ten/b200/run/approved15.json`). To cross-compile for B300 offline without a GPU present, run `INK_SM=103 bash ten/b200/build100.sh /tmp/ink-build run` (the default offline target is `100` for B200). On hosts with fewer CPU cores, set `INK_BUILD_TIMEOUT=1800` to allow 30 minutes for kernel compilation.
 
-`sheets.json` lists the sheets. `src` is a folder with a tifxyz mesh, sampled every eight voxels with XYZ values in the chosen volume level, `volume` the scan in the public store with its level (its packed copy is found by itself), and `shift` moves the layers along the sheet's normal, so five entries with -8, -4, 0, 4 and 8 give five depths. `out` has to begin with `/vol/in/`, and the last part names the folder: `/vol/in/d+0` puts the maps into `maps/d+0` and `maps/v3/d+0`:
+### 3. Render your own traced sheets
+
+Create a `sheets.json` manifest listing the sheet meshes and depth shifts to draw. `src` points to a `tifxyz` mesh directory (sampled every 8 voxels with `(X, Y, Z)` coordinates in the chosen pyramid level), `volume` names the scan and pyramid level in the public open-data store (its `.vcd3d.zarr` packed archive is resolved automatically), and `shift` offsets the 21-slice slab along the surface normal (`-8, -4, 0, 4, 8` gives five depths). `out` must begin with `/vol/in/<folder>`, where `<folder>` names the output subdirectory:
 
 ```json
-[{"scroll": "PHerc1545", "volume": "PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/0", "src": "/data/sheet1.tifxyz", "name": "sheet1", "out": "/vol/in/d+0", "shift": 0},
- {"scroll": "PHerc1545", "volume": "PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/0", "src": "/data/sheet1.tifxyz", "name": "sheet1", "out": "/vol/in/d+4", "shift": 4}]
+[
+  {
+    "scroll": "PHerc1545",
+    "volume": "PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/0",
+    "src": "/data/sheet1.tifxyz",
+    "name": "sheet1",
+    "out": "/vol/in/d+0",
+    "shift": 0
+  },
+  {
+    "scroll": "PHerc1545",
+    "volume": "PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/0",
+    "src": "/data/sheet1.tifxyz",
+    "name": "sheet1",
+    "out": "/vol/in/d+4",
+    "shift": 4
+  }
+]
 ```
 
-A run that broke off goes on with the word `skip` at the end. `REFUSE="NAME ..."` makes the program refuse scrolls that you don't want drawn.
+Run `maps100.py` using the same Python interpreter as `server.sh` (the completed kernel-pack path is recorded in `/tmp/ink/work/active-pack`):
 
-**To rewrite a step of your own network:** each step in `ten/` is a pair of files, the card's part (`.cu`) and its caller (`.py`). `NEW=folder bash ten/b200/build100.sh WORK run` builds with yours in their place, and `NEW=folder bash ten/b200/server.sh /tmp/ink2` tells whether the maps changed. `same100.py` accepts both `_100` (B200) and `_103` (B300) reader packs.
+```bash
+PYTHONPATH=/tmp/ink/extra python3 "$(cat /tmp/ink/work/active-pack)/maps100.py" \
+    /tmp/ink/base sheets.json first-run maps
+```
 
-### Drawing independent jobs on one GPU
+Expected output directory layout under `maps/`:
 
-When the readers spend time waiting for scan blocks, two jobs can share a card. Use the same Python as `server.sh` and give the launcher two or more ordinary sheet lists. Keep the depths of each sheet together in one list. A free slot takes the next list as jobs finish. Each list starts a fresh reader process.
+```text
+maps/
+├── d+0/                         # Reader V5 front/back PNGs + <tag>dz.npz for shift 0
+├── d+4/                         # Reader V5 front/back PNGs + <tag>dz.npz for shift +4
+├── v3/
+│   ├── d+0/                     # Reader V3 front/back PNGs for shift 0
+│   └── d+4/                     # Reader V3 front/back PNGs for shift +4
+└── prof/
+    └── first-run.json           # Run timing, memory, network, and self-check record
+```
+
+To resume an interrupted run without redrawing completed windows, append `skip` to the command. Set `REFUSE="NAME ..."` in the environment to refuse any scroll IDs you do not want drawn.
+
+### 4. Drawing independent jobs on one GPU
+
+When the readers spend time waiting for remote scan blocks, two independent jobs can share one GPU. Use the same Python as `server.sh` and pass two or more `sheets.json` manifests (keeping all depths of a given sheet together in the same manifest). A free worker slot claims the next manifest as jobs finish, launching a fresh reader process per manifest:
 
 ```bash
 python3 ten/b200/draw_queue.py /tmp/ink new-maps a.json b.json c.json \
     --workers 2 --gpu-gib 80 --host-gib 48
 ```
 
-Both memory amounts are examples **per worker** in GiB. First measure a comparable job alone, then allow headroom for the largest job. Large sheets can require more than 80 GiB (a 3,075-window `4224×4224` B200 job peaked at 96.7 GiB VRAM and 39.8 GiB host RAM; see [`mh0pe/vesuvius-accelerators`](https://github.com/mh0pe/vesuvius-accelerators)). Use `--workers 1` if two do not fit. The launcher checks free memory before launching the first batch and re-checks before spawning each subsequent job while a sibling is running. By default it allocates a shared scan cache of `clamp(host_gib // 3, 4, 16)` GB; override with `SCAN_MEMORY` (in GB).
+Both memory budgets are examples **per worker** in GiB. Measure a comparable job alone first, then leave headroom for the largest sheet. Large sheets can exceed 80 GiB (a 3,075-window `4224×4224` B200 job peaked at 96.7 GiB VRAM and 39.8 GiB host RAM; see [`mh0pe/vesuvius-accelerators`](https://github.com/mh0pe/vesuvius-accelerators)). Use `--workers 1` if two workers do not fit. `draw_queue.py` checks free VRAM and host RAM before launching the first batch and re-checks before spawning each subsequent job while a sibling worker is running. By default it allocates a shared in-memory scan cache of `clamp(host_gib // 3, 4, 16)` GB; override with `SCAN_MEMORY` (in GB).
 
-Use a fresh output directory. The first job writes to `new-maps/0001`, the second to `new-maps/0002`, and so on. Each directory includes the input list, log and run record. A job moves into place only after it succeeds and the known sheet passes. Failures stay in hidden directories such as `new-maps/.0001.partial`. Other jobs continue and the command exits nonzero if any failed.
+Always pass a fresh destination directory. Job 1 publishes to `new-maps/0001`, job 2 to `new-maps/0002`, and so on, each containing its input manifest, `run.log`, and `prof/` record. A job is moved into place only after it exits cleanly and passes the PHerc. 841 known-sheet byte check; failed runs remain quarantined in hidden directories such as `new-maps/.0001.partial` while remaining jobs continue, and `draw_queue.py` exits nonzero if any job failed.
 
-Run the queue and `same100` tests with `python3 -m unittest discover -s tests -v`.
+### 5. Custom network steps, Ampere A100, additive modules, and proofs
+
+- **Rewriting a step of your own network:** each step in `ten/` is a pair of files — the CUDA kernel (`.cu`) and its Python caller (`.py`). Build with an override folder via:
+
+  ```bash
+  NEW=folder bash ten/b200/build100.sh WORK run
+  NEW=folder bash ten/b200/server.sh /tmp/ink2
+  ```
+
+  `same100.py` accepts both `_100` (B200) and `_103` (B300) reader pack suffixes when checking map parity.
+- **Ampere (`sm_80` / NVIDIA A100):** see [`ten/a100/README.md`](ten/a100/README.md) for the dedicated 108-SM Ampere kernel suite (`build80.sh`, `maps80.py`, **16.1 ms** per front/back square pair at batch 32, **4.6×** speedup).
+- **Additive multi-depth, prefetch, and Stage-2 screening helpers:** see [`ADDITIONS.md`](ADDITIONS.md) for runnable documentation and CPU examples covering [`multidepth/multidepth_cut37.py`](multidepth/multidepth_cut37.py) (fused 37-slice five-depth cutter), [`prefetch/shared_ct_prefetch.py`](prefetch/shared_ct_prefetch.py) (multi-node `.vcd3d.zarr` shard prefetcher and local-first `SharedDiskFeed`), and [`draw_opt/tile_screen.py`](draw_opt/tile_screen.py) (Stage-2 coarse-to-fine tile screening planner).
+- **Formal Lean 4 proofs:** see [`ten/proof/PROOFS.md`](ten/proof/PROOFS.md) for Lean 4.37.1 machine-checked exact-arithmetic equivalence, overflow-bound, and producer/consumer barrier deadlock-freedom theorems (`Second.lean`, `Third.lean`, `Fourth.lean`, `Fifth.lean`, `Rewrite.lean`) plus planted-bug negative controls (`Wrong*.lean`) and [`proof/CountStats.lean`](proof/CountStats.lean).
 
 ## Limits
 
-- **GPU requirements.** B200 uses compute capability 10.0 and B300 uses 10.3. Free more than 65 GB of VRAM per active worker. Each build loads libraries for its own GPU.
+- **GPU requirements.** The primary `ten/b200/` pipeline requires compute capability `10.0` (B200) or `10.3` (B300) and more than 65 GB of free VRAM per active worker (or `8.0` via [`ten/a100/`](ten/a100/README.md) on A100). Each build loads compiled libraries specific to its target GPU architecture.
 - **This folder is cut down from our working copy** to the files that this path needs. The source files of its readers have the same checksum as those timed above. The cut-down folder ran as a whole on a rented B200 on 28 December 2026, twice, the second time after the averaging step named above was taken out: all 27 files had the stored bytes both times. The timing above was driven by a test script, not by `maps100.py`.
 - **One scroll, one card, two runs** for the like-for-like test. The older program was timed at one depth and scaled to five.
 - **This is about time and cost only.** It doesn't show that the maps can be read better. No ink map is in this folder.
 - **The square centimeters that `maps100.py` prints** assume voxels of 9.596 microns and count each requested depth. The areas on this page use each scan's own voxel size.
 - The code is dense, because it was tuned step by step on the card. The comments say what each part does. Some name folders of the machines we worked on.
 
+### When not to use this
+
+- **Consumer or workstation GPUs without `sm_100`, `sm_103`, or `sm_80` kernels** (such as GeForce/Ada `sm_89`, Hopper `sm_90`, Blackwell workstation `sm_120`, or cards below the VRAM requirement): run upstream [`DomRusso2/reader-v5`](https://github.com/DomRusso2/reader-v5) and [`ScrollPrize/villa`](https://github.com/ScrollPrize/villa) directly instead.
+- **3D Ink Detection Prize model training where Reader V5 `CC BY-NC 4.0` outputs are restricted:** Reader V5 weights are distributed under `CC BY-NC 4.0`, and the model author restricts using Reader V5 output maps directly as training data for the Vesuvius Challenge 3D Ink Detection Prize (see [`NOTICE.md`](NOTICE.md)).
+- **Experiments requiring byte-exact reproduction of stock `BF16` Reader V5 numerics:** the rewritten `ten/` kernels evaluate in `FP16` with `FP32` / fixed-scale integer reductions, which is 18× to 35× closer to true `FP32` than stock `BF16` Reader V5 (`0.0000183` vs `0.00064` MAE) but differs by 1/254 in 8.5% of pixels. Use [`fast_kit/both5.py`](fast_kit/both5.py) or stock `DomRusso2/reader-v5` when exact `BF16` parity is required.
+
+## Contributing & Support
+
+- Report bugs or open pull requests on [`mh0pe/fast-ink-maps`](https://github.com/mh0pe/fast-ink-maps/issues).
+- **Preserve locked baseline digests:** Do not modify baseline kernel or cutter sources (`ten/` baseline files, `cut_on_card/`, `fast_kit/`, `rewrite/`, `results/`, `DATA.md`, `NOTICE.md`, `LICENSE`) unless intentionally re-baselining `ten/run/sheet10.py` `state()` CRC32 digests (`d2d01b1a` / `77fe66e6`). Run `python3 -m pytest -q tests` locally before opening a pull request.
+- **Synthetic fixtures & open-data hygiene:** Use **synthetic fixtures only** in tests, issues, and pull requests. Never include unpublished papyrus readings, coordinates or crops from `PHerc. Paris 4` or `PHerc. 1447`, downloaded CT volumes, or raw `CC BY-NC 4.0` ink maps or model weights.
+
 ## Credit and license
 
-The code of our own is under the MIT license (`LICENSE`). The readers are by Domenico Russo and the Vesuvius Challenge, the scan format by the makers of vc-delta3d, all MIT. Some averages follow PyTorch's source (BSD 3-Clause). Their notices are in `NOTICE.md`. **Reader V5's weights are CC BY-NC 4.0**, are downloaded from its author and aren't here. The authors haven't reviewed this. The small known sheet is made from the Vesuvius Challenge's open data and keeps its license, CC BY-NC 4.0, see `DATA.md`.
+The code of our own is under the MIT license ([`LICENSE`](LICENSE)). The readers are by Domenico Russo and the Vesuvius Challenge, the scan format by the makers of vc-delta3d, all MIT. Some averages follow PyTorch's source (BSD 3-Clause). Their notices are in [`NOTICE.md`](NOTICE.md). **Reader V5's weights are CC BY-NC 4.0**, are downloaded from its author and aren't here. The authors haven't reviewed this. The small known sheet is made from the Vesuvius Challenge's open data and keeps its license, CC BY-NC 4.0, see [`DATA.md`](DATA.md).
 
 Related public fast-reader and single-fetch tools include [`inkrs`](https://github.com/praveenperera/inkrs) by praveenperera (November 2026, Rust multi-GPU Reader V3), [`sheetstream`](https://github.com/ricardokraft11/sheetstream) by Ricardo Macêdo (single-fetch scan blocks for Reader V5), [`reader-v5-fast`](https://github.com/Ammar-S-Malik/reader-v5-fast) by Ammar S. Malik, and [`DomRusso2/reader-v5#3`](https://github.com/DomRusso2/reader-v5/pull/3). We did not benchmark those implementations alongside ours.
 
