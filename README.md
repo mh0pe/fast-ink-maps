@@ -79,6 +79,23 @@ A run that broke off goes on with the word `skip` at the end. `REFUSE="NAME ..."
 
 **To rewrite a step of your own network:** each step in `ten/` is a pair of files, the card's part (`.cu`) and its caller (`.py`). `NEW=folder bash ten/b200/build100.sh WORK run` builds with yours in their place, and `NEW=folder bash ten/b200/server.sh /tmp/ink2` tells whether the maps changed. If they should change, the word `store` in the next run makes the new known sheet the stored one.
 
+### Drawing independent jobs on one GPU
+
+When the readers spend time waiting for scan blocks, two jobs can share a card. Use the same Python as `server.sh` and give the launcher two or more ordinary sheet lists. Keep the depths of each sheet together in one list. A free slot takes the next list immediately. Each list starts a fresh reader process.
+
+```bash
+python3 ten/b200/draw_queue.py /tmp/ink new-maps a.json b.json c.json \
+    --workers 2 --gpu-gib 80 --host-gib 48
+```
+
+Both memory amounts are examples **per worker** in GiB. First measure a comparable job alone, then allow headroom for the largest job. Large sheets can require more than 80 GiB. Use `--workers 1` if two do not fit. The launcher checks free memory once at startup on a machine with one GPU visible to `nvidia-smi`. It cannot reserve RAM or predict peak use. The workers share a 4 GB scan cache by default. Set `SCAN_MEMORY` in GB to change it.
+
+Use a fresh output directory. The first job writes to `new-maps/0001`, the second to `new-maps/0002`, and so on. Each directory includes the input list, log and run record. A job moves into place only after it succeeds and the known sheet passes. Failures stay in hidden directories such as `new-maps/.0001.partial`. Other jobs continue and the command exits nonzero if any failed.
+
+The launcher adapts the two-worker approach used in previous drawing runs. It has been tested with simulated jobs on a CPU. The performance figures above do not measure this launcher.
+
+Run the queue tests with `python3 tests/test_draw_queue.py`.
+
 ## Limits
 
 - **GPU requirements.** B200 uses compute capability 10.0 and B300 uses 10.3. Free more than 65 GB of VRAM. Each build loads libraries for its own GPU.
