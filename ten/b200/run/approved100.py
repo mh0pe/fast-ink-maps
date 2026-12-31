@@ -42,5 +42,12 @@ def main(PACK, BASE, RES, LAYERS, OUT):
     if 'error' in R.step('drawn', draw): return 1
     def compare(): o, ours = look(OUT, known); json.dump(ours, open(RES + '/ours.json', 'w'), indent=0); return o
     c = R.step('against the approved B300 maps', compare); R.step('how far apart (one piece of 841)', far, OUT, RES); R['ANSWER'] = 'could not compare' if 'error' in c else f"{c['same_bytes']} of {c['files']} files have the approved bytes, {c['same_numbers']} the approved numbers"; print(R['ANSWER'], flush=True)
-    import speed100; R.step('at rest', rest, m); R.step('readers alone', speed100.alone, torch, m, B.run.last, 1.2); return bool(R.get('failed'))
+    expected = 27 if os.environ.get('SCROLLS') == '841' else len(known)
+    R.save()
+    if any(c.get(field) != expected for field in ('files', 'same_bytes', 'same_numbers')):
+        return 1
+    import speed100
+    R.step('at rest', rest, m)
+    R.step('readers alone', speed100.alone, torch, m, B.run.last, 1.2)
+    return bool(R.get('failed'))
 if __name__ == '__main__': sys.exit(main(*map(os.path.abspath, sys.argv[1:6])))
