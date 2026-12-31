@@ -1,0 +1,15 @@
+[run]
+source = draw_opt,multidepth,prefetch,results,ten/b200
+omit =
+    tests/*
+    ten/b200/maps100.py
+    ten/b200/edit100.py
+    ten/b200/names100.py
+    ten/b200/pack100.py
+    ten/b200/tools100.py
+    ten/b200/run/*
+concurrency = thread
+
+[report]
+show_missing = true
+skip_covered = false

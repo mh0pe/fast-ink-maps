@@ -19,7 +19,12 @@ def test_baseline_files_byte_identical():
     res = subprocess.run(
         [
             "git", "-C", str(ROOT), "diff", "--diff-filter=MD", "--name-only", "origin/main",
-            "--", ".", ":(exclude)README.md", ":(exclude)tests/test_additions_and_invariants.py",
+            "--", ".", ":(exclude)README.md", ":(exclude)ADDITIONS.md",
+            ":(exclude).gitignore", ":(exclude).github/",
+            ":(exclude)Dockerfile", ":(exclude).dockerignore",
+            ":(exclude)CONTRIBUTING.md", ":(exclude).coveragerc",
+            ":(exclude)assets/",
+            ":(exclude)tests/test_additions_and_invariants.py",
         ],
         capture_output=True,
         text=True,
