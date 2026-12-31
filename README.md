@@ -77,7 +77,7 @@ A run that broke off goes on with the word `skip` at the end. `REFUSE="NAME ..."
 
 ## Limits
 
-- **A B200 only.** The fast steps use matrix instructions that other cards don't have. We ran them on a B300 too, but the build for it isn't in this folder. On other cards they don't load.
+- **A Blackwell card only.** The fast steps use matrix instructions that other cards don't have. On other cards they don't load.
 - **This folder is cut down from our working copy** to the files that this path needs. The source files of its readers have the same checksum as those timed above. The cut-down folder ran as a whole on a rented B200 on 28 December 2026, twice, the second time after the averaging step named above was taken out: all 27 files had the stored bytes both times. The second machine had only what is named under "Use it". In the first run the command for your own sheets also drew a small sheet of PHerc. 841 at two depths. The timing above was driven by a test script, not by `maps100.py`.
 - **One scroll, one card, two runs** for the like-for-like test. The older program was timed at one depth and scaled to five.
 - **This is about time and cost only.** It doesn't show that the maps can be read better. No ink map is in this folder.
