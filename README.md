@@ -46,7 +46,7 @@ Drawing at five depths, with idle time, machine starts, fetching and disks in th
 
 ## Use it
 
-Needs one B200, Ubuntu 22.04 or newer with g++, Python 3.12 or newer with torch 2.16 for CUDA 13.2 and numpy, and internet access. No key.
+Needs one Blackwell B200/300, Ubuntu 22.04 or newer with g++, Python 3.12 or newer with torch 2.16 for CUDA 13.2 and numpy, and internet access. No key.
 
 **First the test: 2 minutes 26 seconds on the B200 we rented, with the compiler and 23 Python packages fetched.** It builds the readers, downloads their weights and code from their authors' pages, draws three published pieces of PHerc. 841 and compares the 27 files with stored sums of this program's own maps. So it shows that your build gives our maps. The comparison with the released readers isn't repeated by it:
 
