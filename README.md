@@ -58,7 +58,7 @@ Needs one NVIDIA B200 or B300, Ubuntu 22.04 or newer with g++, Python 3.12 or ne
 bash ten/b200/server.sh /tmp/ink
 ```
 
-The launcher detects the GPU and builds its libraries. Look for `ANSWER: 27 of 27 files have the approved bytes`. The B300 supplied the reference maps. The 2 minute 26 second timing above is from the B200 run. To build for B300 without a GPU, use `INK_SM=103 bash ten/b200/build100.sh /tmp/ink-build run`. The default offline target is B200.
+The launcher detects the GPU and builds its libraries. Look for `ANSWER: 27 of 27 files have the approved bytes`. The B300 supplied the reference maps. The 2 minute 26 second timing above is from the B200 run. To build for B300 without a GPU, use `INK_SM=103 bash ten/b200/build100.sh /tmp/ink-build run`. The default offline target is B200. On a host with fewer CPU cores, set `INK_BUILD_TIMEOUT=1800` to allow 30 minutes for the launcher to compile the kernels.
 
 **Then your own sheets:**
 

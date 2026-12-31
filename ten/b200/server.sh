@@ -55,7 +55,7 @@ build(){
 }
 export -f extra build; export W H
 J=$(( $(nproc) > 21 ? 21 : $(nproc) ))
-part extra 180 bash -c extra & a=$!; JOBS=${JOBS:-$J} part build 420 bash -c build & b=$!; part base 300 bash "$H/../base.sh" "$W/base" & c=$!; part layers 300 "$PY" "$H/run/layers.py" "$W/layers" 20260220213127 20260220214732 20260221022814 & d=$!
+part extra 180 bash -c extra & a=$!; JOBS=${JOBS:-$J} part build "${INK_BUILD_TIMEOUT:-420}" bash -c build & b=$!; part base 300 bash "$H/../base.sh" "$W/base" & c=$!; part layers 300 "$PY" "$H/run/layers.py" "$W/layers" 20260220213127 20260220214732 20260221022814 & d=$!
 wait $a; ea=$?; export PYTHONPATH=$W/extra; wait $b; eb=$?; wait $c; ec=$?; wait $d; ed=$?; [ "$ea$eb$ec$ed" = 0000 ] || { say 'the set-up is not whole, nothing was drawn'; pack_up; exit 1; }
 IFS= read -r P < "$W/work/active-pack" || exit 1; grep -h 'readers and card' "$RES/build.log" | tee -a "$RES/run.txt"
 [ -z "$SETUP" ] || { say "the set-up is there; nothing was drawn (SETUP=1)"; pack_up; exit 0; }
