@@ -46,7 +46,7 @@ Drawing at five depths, with idle time, machine starts, fetching and disks in th
 - These are different scrolls, cards and job sizes, and a small job pays more for its start. The table on top is the like-for-like test.
 - **With the readers this fast, the public store became the bottleneck.** On PHerc. 1545 the card waited 43% of the time on 25 December (from the log). With each block fetched once to a disk that all cards read, it waited about 3% (worked out from the squares drawn, not logged).
 - Fetching depths together helped much on some scrolls and less on others: in three runs of 26 December the card still worked only 31 to 51% of the time.
-- **The shared-disk program isn't in this folder.** In a test on a busy machine it sometimes returned a block of another file. It stays out until that is repaired.
+- **Shared-disk results are historical.** The Verda shared-disk cache was used for the December 26 runs. Its descriptor-lifetime fix passed local concurrency tests. Live shared-disk validation remains separate from the in-memory cache in this package.
 
 ## Use it
 
@@ -81,7 +81,7 @@ A run that broke off goes on with the word `skip` at the end. `REFUSE="NAME ..."
 
 ### Drawing independent jobs on one GPU
 
-When the readers spend time waiting for scan blocks, two jobs can share a card. Use the same Python as `server.sh` and give the launcher two or more ordinary sheet lists. Keep the depths of each sheet together in one list. A free slot takes the next list immediately. Each list starts a fresh reader process.
+When the readers spend time waiting for scan blocks, two jobs can share a card. Use the same Python as `server.sh` and give the launcher two or more ordinary sheet lists. Keep the depths of each sheet together in one list. A free slot takes the next list as jobs finish. Each list starts a fresh reader process.
 
 ```bash
 python3 ten/b200/draw_queue.py /tmp/ink new-maps a.json b.json c.json \
