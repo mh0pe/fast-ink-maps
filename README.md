@@ -1,5 +1,7 @@
 # Ink maps of a scroll seven times faster, from traced sheets, on one card
 
+*Part of my [Vesuvius Challenge work log](https://github.com/mh0pe/vesuvius-worklog).*
+
 To look for ink in a scroll, its traced sheets are cut out of the scan and drawn with an ink reader, usually at several depths. With the two public readers this is slow. Make the readers faster, and the card waits for the scan instead.
 
 The host fetches and unpacks the scan's blocks. The GPU cuts the layers and draws both sides of each sheet with **Reader V5 and Reader V3**. The build supports **NVIDIA B200 (`sm_100`) and B300 (`sm_103`)**. On one B200 it draws 36 sheets of PHerc. 1545 at five depths in 255 and 236 seconds, for $1.74 and $1.62 of card time per 1,000 cm². The older program ran the released readers together and reproduced their maps exactly. We timed it at one depth and multiplied by five for the comparison below.
