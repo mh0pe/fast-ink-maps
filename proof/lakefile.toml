@@ -1,0 +1,4 @@
+name = "inkproof"
+defaultTargets = ["CountStats"]
+[[lean_lib]]
+name = "CountStats"
