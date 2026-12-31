@@ -1487,7 +1487,7 @@ def build_parser() -> argparse.ArgumentParser:
     ps.set_defaults(func=cmd_self_test)
 
     pc = sub.add_parser("calibrate", help="Sweep thresholds on real 5-depth public V3+V5+dz maps")
-    pc.add_argument("--maps-root", default="/work/maps15")
+    pc.add_argument("--maps-root", default=os.environ.get("VESUVIUS_MAPS_ROOT", "/work/maps15"))
     pc.add_argument("--dirs", nargs="+", required=True)
     pc.add_argument("--thresholds", nargs="+", type=float, default=[0.01, 0.02, 0.03, 0.05, 0.08, 0.25, 0.30, 0.32, 0.35, 0.40])
     pc.add_argument("--halos", nargs="+", type=int, default=[0, 1])

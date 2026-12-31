@@ -20,3 +20,6 @@ checksums, and `cut_on_card` hashes are strictly preserved.
 - `proof/` — `CountStats.lean` proving exact 256-bin uint8 histogram equivalence to sorting.
 - `ten/proof/` — `PROOFS.md`, Lean proofs (`Rewrite`, `Second`, `Third`, `Fourth`, `Fifth`),
   negative controls (`Wrong`, `Wrong4`, `Wrong5`), and `proofs.tlpack` / `proofs.sha256`.
+
+Portable CPU helpers (`tile_screen.py`, `ram_budget.py`, and `shared_ct_prefetch.py`)
+align with the standalone shared-core package [`mh0pe/vesuvius-accelerators`](https://github.com/mh0pe/vesuvius-accelerators).
