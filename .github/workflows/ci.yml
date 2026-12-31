@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Tests, CPU build, charts & docs
+  host-tests-and-coverage:
+    name: Host tests, >=95% coverage, charts & docs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -32,15 +32,44 @@ jobs:
 
       - name: Install system fonts and Python dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core libglib2.0-0
           python -m pip install --upgrade pip
-          pip install numpy pytest Pillow
+          pip install numpy pytest pytest-cov Pillow opencv-python-headless
 
       - name: Compile cut_on_card CPU shared library check
         run: g++ -O2 -std=c++17 -ffp-contract=off -fopenmp -fPIC -shared cut_on_card/cut_cpu.cpp -o /tmp/libcut_cpu.so
 
-      - name: Run pytest suite and baseline invariants
-        run: PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests
+      - name: Run pytest suite, baseline invariants, and >=95% coverage gate
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python -m pytest \
+            --cov=draw_opt --cov=multidepth --cov=prefetch --cov=results --cov=ten/b200 \
+            --cov-config=.coveragerc \
+            --cov-report=term-missing \
+            --cov-report=json:/tmp/cov.json \
+            --cov-fail-under=95 \
+            tests
+          rm -f .coverage .coverage.*
+
+      - name: Verify coverage SVG badge matches measured coverage
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          svg_path = Path("assets/coverage.svg")
+          assert svg_path.is_file(), "Missing assets/coverage.svg"
+          svg_txt = svg_path.read_text(encoding="utf-8")
+          m = re.search(r"([0-9]+\.[0-9]+)%", svg_txt)
+          assert m, f"No percentage found in assets/coverage.svg"
+          badge_pct = float(m.group(1))
+          measured_pct = float(json.loads(Path("/tmp/cov.json").read_text(encoding="utf-8"))["totals"]["percent_covered"])
+          assert badge_pct >= 95.0, f"Badge coverage {badge_pct}% < 95.0%"
+          assert abs(badge_pct - measured_pct) <= 1.0, (
+              f"Badge coverage {badge_pct:.2f}% drifted >1.0 pp from measured {measured_pct:.2f}%"
+          )
+          print(f"Verified assets/coverage.svg ({badge_pct:.1f}%) against measured {measured_pct:.2f}%.")
+          PY
 
       - name: Verify chart generation script
         run: |
@@ -58,9 +87,8 @@ jobs:
           root = Path(".").resolve()
 
           def github_slug(heading_text: str) -> str:
-              # Strip inline Markdown links/code/emphasis while keeping visible characters
               t = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading_text)
-              t = t.replace("`", "").replace("*", "").replace("_", "_")
+              t = t.replace("`", "").replace("*", "")
               t = t.strip().lower()
               t = re.sub(r"[^\w -]", "", t)
               return t.replace(" ", "-")
@@ -93,7 +121,6 @@ jobs:
                           headings.add(base if cnt == 0 else f"{base}-{cnt}")
               return lines, in_fence, untagged, headings, "\n".join(prose_lines)
 
-          # 1. Check README.md line 1 title, line 3 worklog crosslink, fences, and #anchor links
           readme_path = root / "README.md"
           r_lines, r_unclosed, r_untagged, r_headings, r_prose = parse_markdown(readme_path)
           assert r_lines[0] == "# Ink maps of a scroll seven times faster, from traced sheets, on one card", (
@@ -112,14 +139,13 @@ jobs:
                   anchor = target[1:]
                   assert anchor in r_headings, f"Broken #anchor in README.md: {target} (known: {sorted(r_headings)})"
 
-          # 2. Validate relative links across all non-hidden *.md files (and fences in ADDITIONS.md)
           md_files = sorted(
               p for p in root.rglob("*.md")
               if not any(part.startswith(".") for part in p.relative_to(root).parts)
           )
           for md in md_files:
               _, unclosed, untagged, _, prose = parse_markdown(md)
-              if md.name in ("README.md", "ADDITIONS.md"):
+              if md.name in ("README.md", "ADDITIONS.md", "CONTRIBUTING.md"):
                   assert not unclosed, f"Unclosed code fence in {md}"
                   assert not untagged, f"Untagged code fence in {md} at lines {untagged}"
               for m in link_re.finditer(prose):
@@ -137,7 +163,6 @@ jobs:
                           f"Broken cross-file anchor in {md.relative_to(root)}: {raw}"
                       )
 
-          # 3. Execute ADDITIONS.md runnable Python examples and verify stdout matches expected output
           add_txt = (root / "ADDITIONS.md").read_text(encoding="utf-8")
           blocks = re.findall(r"```(python|text)\n(.*?)```", add_txt, flags=re.S)
           assert len(blocks) == 4, f"Expected 2 python + 2 text blocks in ADDITIONS.md, found {len(blocks)}"
@@ -150,3 +175,210 @@ jobs:
 
           print(f"Validated {len(md_files)} Markdown files, {len(r_headings)} README headings, and ADDITIONS.md snippets.")
           PY
+
+  docker:
+    name: Docker CPU build & test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Ensure origin/main ref is available
+        run: git fetch origin main:refs/remotes/origin/main
+
+      - name: Build and run Docker verification image
+        run: |
+          docker build -t fast-ink-maps:ci .
+          docker run --rm fast-ink-maps:ci
+
+  pantheonsim-cuda:
+    name: Simulated NVIDIA B200 CUDA parity (PantheonSim)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Provision simulated NVIDIA B200 GPU
+        uses: pantheongpu/pantheonsim@4a6a9e506e3beceee2a76166680a41e812589184 # v0.2.3
+        with:
+          gpu: nvidia/b200
+          count: "1"
+          cuda-toolkit: "13.0"
+
+      - name: Verify simulated B200 nvidia-smi and live draw_queue.free_gib()
+        run: |
+          nvidia-smi
+          nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader | grep -i "B200"
+          PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "ten/b200")
+          import draw_queue
+          gpu_gib, host_gib = draw_queue.free_gib()
+          print(f"draw_queue.free_gib(): gpu={gpu_gib:.2f} GiB, host={host_gib:.2f} GiB")
+          assert gpu_gib > 0.0 and host_gib > 0.0
+          PY
+
+      - name: Compile cut.cu and cut_cpu.cpp and verify 0-byte GPU/CPU parity on simulated B200
+        run: |
+          nvcc -O2 -std=c++17 -fmad=false -cudart shared -arch=compute_80 \
+            -Xcompiler -fPIC -shared cut_on_card/cut.cu -o /tmp/libcut_cuda.so
+          g++ -O2 -std=c++17 -ffp-contract=off -fopenmp -fPIC -shared \
+            cut_on_card/cut_cpu.cpp -o /tmp/libcut_cpu.so
+
+          cat <<'CU' > /tmp/test_cut_parity.cu
+          #include <cuda_runtime.h>
+          #include <cassert>
+          #include <cstdint>
+          #include <cstdio>
+          #include <cstring>
+          #include <dlfcn.h>
+          #include <vector>
+
+          struct Vol { int sh[3], lo[3], n[3], s; const int* at; const uint8_t* pool; };
+          struct Win { int y0, x0, h, w, tail, rows, cols, ne; float shift; const float* g; };
+
+          using mark_sheet_fn = int (*)(void*, const Vol*, const Win*, const double*, uint8_t*);
+          using cut_sheet_fn  = int (*)(void*, const Vol*, const Win*, const double*, uint8_t*);
+
+          #define CK(call) do { cudaError_t err = (call); if (err != cudaSuccess) { \
+              std::fprintf(stderr, "CUDA error at %s:%d: %s\n", __FILE__, __LINE__, cudaGetErrorString(err)); \
+              return 2; } } while (0)
+
+          int main() {
+              void* h_cpu  = dlopen("/tmp/libcut_cpu.so", RTLD_NOW);
+              void* h_cuda = dlopen("/tmp/libcut_cuda.so", RTLD_NOW);
+              assert(h_cpu && h_cuda);
+
+              auto cpu_mark  = (mark_sheet_fn)dlsym(h_cpu, "mark_sheet");
+              auto cpu_cut   = (cut_sheet_fn)dlsym(h_cpu, "cut_sheet");
+              auto cuda_mark = (mark_sheet_fn)dlsym(h_cuda, "mark_sheet");
+              auto cuda_cut  = (cut_sheet_fn)dlsym(h_cuda, "cut_sheet");
+              assert(cpu_mark && cpu_cut && cuda_mark && cuda_cut);
+
+              // 2x2x2 block pool of 64^3 voxels at block offset lo={16,16,16} (coords 1024..1152)
+              const int s = 6, B = 1 << s, B3 = B * B * B, n_blocks = 8;
+              std::vector<int> at(n_blocks);
+              for (int i = 0; i < n_blocks; ++i) at[i] = i;
+              std::vector<uint8_t> pool(n_blocks * B3);
+              for (size_t i = 0; i < pool.size(); ++i) {
+                  pool[i] = (uint8_t)(17 + ((i * 73u + (i >> 6) * 29u) % 220u));
+              }
+
+              // 6x6 mesh grid (step 8 -> covers 32x32 window): [mask, nz, ny, nx, pz, py, px]
+              const int rows = 6, cols = 6, m = rows * cols;
+              std::vector<float> g(7 * m, 0.f);
+              for (int r = 0; r < rows; ++r) {
+                  for (int c = 0; c < cols; ++c) {
+                      int idx = r * cols + c;
+                      g[0 * m + idx] = 1.0f;
+                      g[1 * m + idx] = 0.96f;
+                      g[2 * m + idx] = 0.20f;
+                      g[3 * m + idx] = 0.19f;
+                      g[4 * m + idx] = 1060.25f + 0.4f * r;
+                      g[5 * m + idx] = 1040.50f + 8.0f * r;
+                      g[6 * m + idx] = 1042.75f + 8.0f * c;
+                  }
+              }
+
+              const int H = 32, W = 32, NE = 21;
+              std::vector<double> E(NE);
+              for (int i = 0; i < NE; ++i) E[i] = (double)(i - 10);
+
+              Vol V_cpu{{2048, 2048, 2048}, {16, 16, 16}, {2, 2, 2}, s, at.data(), pool.data()};
+              Win W_cpu{0, 0, H, W, 24, rows, cols, NE, 0.0f, g.data()};
+              std::vector<uint8_t> K_cpu(n_blocks, 0), O_cpu(NE * H * W, 0);
+              assert(cpu_mark(nullptr, &V_cpu, &W_cpu, E.data(), K_cpu.data()) == 0);
+              assert(cpu_cut(nullptr, &V_cpu, &W_cpu, E.data(), O_cpu.data()) == 0);
+
+              int* d_at = nullptr;
+              uint8_t *d_pool = nullptr, *d_K = nullptr, *d_O = nullptr;
+              float* d_g = nullptr;
+              double* d_E = nullptr;
+              CK(cudaMalloc(&d_at, at.size() * sizeof(int)));
+              CK(cudaMalloc(&d_pool, pool.size() * sizeof(uint8_t)));
+              CK(cudaMalloc(&d_g, g.size() * sizeof(float)));
+              CK(cudaMalloc(&d_E, E.size() * sizeof(double)));
+              CK(cudaMalloc(&d_K, K_cpu.size() * sizeof(uint8_t)));
+              CK(cudaMalloc(&d_O, O_cpu.size() * sizeof(uint8_t)));
+
+              CK(cudaMemcpy(d_at, at.data(), at.size() * sizeof(int), cudaMemcpyHostToDevice));
+              CK(cudaMemcpy(d_pool, pool.data(), pool.size() * sizeof(uint8_t), cudaMemcpyHostToDevice));
+              CK(cudaMemcpy(d_g, g.data(), g.size() * sizeof(float), cudaMemcpyHostToDevice));
+              CK(cudaMemcpy(d_E, E.data(), E.size() * sizeof(double), cudaMemcpyHostToDevice));
+              CK(cudaMemset(d_K, 0, K_cpu.size()));
+              CK(cudaMemset(d_O, 0, O_cpu.size()));
+
+              Vol V_gpu{{2048, 2048, 2048}, {16, 16, 16}, {2, 2, 2}, s, d_at, d_pool};
+              Win W_gpu{0, 0, H, W, 24, rows, cols, NE, 0.0f, d_g};
+              assert(cuda_mark(nullptr, &V_gpu, &W_gpu, d_E, d_K) == 0);
+              assert(cuda_cut(nullptr, &V_gpu, &W_gpu, d_E, d_O) == 0);
+              CK(cudaDeviceSynchronize());
+
+              std::vector<uint8_t> K_gpu(n_blocks, 0), O_gpu(NE * H * W, 0);
+              CK(cudaMemcpy(K_gpu.data(), d_K, K_gpu.size(), cudaMemcpyDeviceToHost));
+              CK(cudaMemcpy(O_gpu.data(), d_O, O_gpu.size(), cudaMemcpyDeviceToHost));
+
+              int k_diff = 0, o_diff = 0, nonzero = 0;
+              for (size_t i = 0; i < K_cpu.size(); ++i) k_diff += (K_cpu[i] != K_gpu[i]);
+              for (size_t i = 0; i < O_cpu.size(); ++i) {
+                  o_diff += (O_cpu[i] != O_gpu[i]);
+                  nonzero += (O_gpu[i] != 0);
+              }
+              std::printf("cut.cu vs cut_cpu.cpp on simulated B200: mark_diffs=%d, voxel_diffs=%d/%zu, nonzero=%d\n",
+                          k_diff, o_diff, O_cpu.size(), nonzero);
+              assert(k_diff == 0 && o_diff == 0 && nonzero == NE * H * W);
+              return 0;
+          }
+          CU
+
+          nvcc -O2 -std=c++17 -fmad=false -cudart shared -arch=compute_80 \
+            /tmp/test_cut_parity.cu -ldl -o /tmp/test_cut_parity
+          /tmp/test_cut_parity
+
+      - name: Compile and run ten/base.h CUDA unit test on simulated B200
+        run: |
+          cat <<'CU' > /tmp/test_ten_base.cu
+          #include <cuda_runtime.h>
+          #include <cassert>
+          #include <cmath>
+          #include <cstdint>
+          #include <cstdio>
+          #include "ten/base.h"
+
+          __global__ void verify_base_kernel(uint32_t* out_u, float* out_f) {
+              if (threadIdx.x != 0) return;
+              out_u[0] = near16(1.0f);
+              out_u[1] = near16(__uint_as_float(0x3f808000u)); // tie -> even 0x3f80
+              out_u[2] = near16(__uint_as_float(0x3f818000u)); // tie -> even 0x3f82
+              U4 packed = pack<BF>(1.5f, -3.25f);
+              out_u[3] = packed;
+              out_f[0] = lo<BF>(packed);
+              out_f[1] = hi<BF>(packed);
+          }
+
+          int main() {
+              uint32_t *d_u = nullptr, h_u[4] = {};
+              float *d_f = nullptr, h_f[2] = {};
+              assert(cudaMalloc(&d_u, sizeof(h_u)) == cudaSuccess);
+              assert(cudaMalloc(&d_f, sizeof(h_f)) == cudaSuccess);
+              verify_base_kernel<<<1, 32>>>(d_u, d_f);
+              assert(cudaDeviceSynchronize() == cudaSuccess);
+              assert(cudaMemcpy(h_u, d_u, sizeof(h_u), cudaMemcpyDeviceToHost) == cudaSuccess);
+              assert(cudaMemcpy(h_f, d_f, sizeof(h_f), cudaMemcpyDeviceToHost) == cudaSuccess);
+
+              std::printf("ten/base.h: near16=[0x%x, 0x%x, 0x%x], pack<BF>=0x%08x -> lo=%.3f, hi=%.3f\n",
+                          h_u[0], h_u[1], h_u[2], h_u[3], h_f[0], h_f[1]);
+              assert(h_u[0] == 0x3f80u);
+              assert(h_u[1] == 0x3f80u);
+              assert(h_u[2] == 0x3f82u);
+              assert(h_f[0] == 1.5f && h_f[1] == -3.25f);
+              return 0;
+          }
+          CU
+
+          nvcc -O2 -std=c++17 -cudart shared -arch=compute_80 -I. \
+            /tmp/test_ten_base.cu -o /tmp/test_ten_base
+          /tmp/test_ten_base

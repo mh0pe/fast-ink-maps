@@ -3,6 +3,7 @@
 *Part of my [Vesuvius Challenge work log](https://github.com/mh0pe/vesuvius-worklog).*
 
 [![CI](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml/badge.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
+[![Coverage](assets/coverage.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](https://www.python.org/)
 [![CUDA: B200 | B300 | A100](https://img.shields.io/badge/CUDA-B200%20%7C%20B300%20%7C%20A100-76B900.svg)](#prerequisites)
@@ -23,6 +24,8 @@ The host streams and unpacks only the touched CT blocks. The GPU cuts the 3D sur
   - [3. Render your own traced sheets](#3-render-your-own-traced-sheets)
   - [4. Drawing independent jobs on one GPU](#4-drawing-independent-jobs-on-one-gpu)
   - [5. Custom network steps, Ampere A100, additive modules, and proofs](#5-custom-network-steps-ampere-a100-additive-modules-and-proofs)
+- [Docker](#docker)
+- [Simulated B200 CUDA Verification (PantheonSim)](#simulated-b200-cuda-verification-pantheonsim)
 - [Limits](#limits)
   - [When not to use this](#when-not-to-use-this)
 - [Contributing & Support](#contributing--support)
@@ -86,7 +89,7 @@ Drawing at five depths, with idle time, machine starts, fetching and disks in th
 
 - **GPU (full rendering pipeline):** One NVIDIA Blackwell **B200 (`sm_100`)** or **B300 (`sm_103`)** GPU with more than **65 GiB** free VRAM per active worker (80+ GiB recommended; large `4224×4224` sheets can peak around 96.7 GiB VRAM). For NVIDIA Ampere **A100 (`sm_80`)**, use the dedicated build in [`ten/a100/README.md`](ten/a100/README.md).
 - **Operating system & C++/CUDA toolchain:** Ubuntu 22.04 or newer (or compatible Linux) with `g++` (C++17 + OpenMP). `nvcc` 13.2 is picked up automatically if installed locally, or fetched into the work folder by `ten/b200/server.sh`.
-- **Python runtime:** Python 3.12 or newer with `torch` (`2.16.0+cu132`) and `numpy` for GPU rendering (`server.sh` installs any missing helper wheels into `<WORK>/extra` without touching system Python). CPU-only unit tests and chart generation require only `python3 >= 3.12`, `numpy`, `pytest`, and `Pillow` (with DejaVu Sans fonts).
+- **Python runtime:** Python 3.12 or newer with `torch` (`2.16.0+cu132`) and `numpy` for GPU rendering (`server.sh` installs any missing helper wheels into `<WORK>/extra` without touching system Python). CPU-only unit tests and chart generation require only `python3 >= 3.12`, `numpy`, `pytest`, `Pillow` (with DejaVu Sans fonts), and `opencv-python-headless`.
 - **Network access:** Outbound HTTPS access to fetch public model weights, upstream reader code, and Vesuvius Challenge open-data `.vcd3d.zarr` / `OME-Zarr` blocks. No API key or credentials are needed; downloaded setup files are verified by SHA-256.
 
 ## Quick Start & Installation
@@ -99,7 +102,7 @@ git clone https://github.com/mh0pe/fast-ink-maps.git && cd fast-ink-maps
 
 ### 1. Run offline unit and invariant tests
 
-Run the full CPU unit and baseline-invariant test suite (`tests/test_draw_queue.py` and `tests/test_additions_and_invariants.py`) with `pytest`:
+Run the CPU unit, baseline-invariant, and host-module test suite (`tests/`) with `pytest`:
 
 ```bash
 python3 -m pytest -q tests
@@ -108,9 +111,11 @@ python3 -m pytest -q tests
 Expected output:
 
 ```text
-.............                                                            [100%]
-13 passed in 2.01s
+..........................................                               [100%]
+42 passed in 11.40s
 ```
+
+*Coverage scope note:* The [coverage badge](assets/coverage.svg) (**99.2%**, gated at `>= 95%` in CI via [`.coveragerc`](.coveragerc)) measures the 12 portable host, queue-orchestration, Stage-2 screening, incremental-splice, RAM-budget, multi-depth, shard-prefetch, and chart Python modules (`draw_opt/`, `multidepth/`, `prefetch/`, `results/`, `ten/b200/{draw_queue,same100}.py`). Hardware-locked B200/B300 `tcgen05` CUDA wrappers in `ten/` are verified byte-for-byte on physical cards via `ten/b200/server.sh` (`27 of 27 files have the approved bytes`), while `cut_on_card/cut.cu` and `ten/base.h` are compiled and tested on a simulated NVIDIA B200 in CI (see [Simulated B200 CUDA Verification](#simulated-b200-cuda-verification-pantheonsim)).
 
 ### 2. Build and self-check on B200 or B300
 
@@ -203,6 +208,29 @@ Always pass a fresh destination directory. Job 1 publishes to `new-maps/0001`, j
 - **Additive multi-depth, prefetch, and Stage-2 screening helpers:** see [`ADDITIONS.md`](ADDITIONS.md) for runnable documentation and CPU examples covering [`multidepth/multidepth_cut37.py`](multidepth/multidepth_cut37.py) (fused 37-slice five-depth cutter), [`prefetch/shared_ct_prefetch.py`](prefetch/shared_ct_prefetch.py) (multi-node `.vcd3d.zarr` shard prefetcher and local-first `SharedDiskFeed`), and [`draw_opt/tile_screen.py`](draw_opt/tile_screen.py) (Stage-2 coarse-to-fine tile screening planner).
 - **Formal Lean 4 proofs:** see [`ten/proof/PROOFS.md`](ten/proof/PROOFS.md) for Lean 4.37.1 machine-checked exact-arithmetic equivalence, overflow-bound, and producer/consumer barrier deadlock-freedom theorems (`Second.lean`, `Third.lean`, `Fourth.lean`, `Fifth.lean`, `Rewrite.lean`) plus planted-bug negative controls (`Wrong*.lean`) and [`proof/CountStats.lean`](proof/CountStats.lean).
 
+## Docker
+
+A multi-stage [`Dockerfile`](Dockerfile) builds and runs the portable C++17 OpenMP cutter (`cut_on_card/cut_cpu.cpp`) and full `pytest` verification suite in a lightweight `python:3.12-slim` container:
+
+```bash
+docker build -t fast-ink-maps:ci .
+docker run --rm fast-ink-maps:ci
+```
+
+To build the optional CUDA Toolkit stage (compiling both `cut_on_card/cut_cpu.cpp` and `cut_on_card/cut.cu` with `nvcc -cudart shared`):
+
+```bash
+docker build --target cuda -t fast-ink-maps:cuda .
+```
+
+## Simulated B200 CUDA Verification (PantheonSim)
+
+On every pull request and push to `main`, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`pantheonsim-cuda` job) provisions a simulated NVIDIA B200 GPU using [`pantheongpu/pantheonsim`](https://github.com/pantheongpu/pantheonsim) and CUDA 13.0 to run three hardware-independent GPU checks without physical datacenter cards:
+
+1. **Live device & VRAM telemetry:** verifies `nvidia-smi` enumerates the simulated `NVIDIA B200` and exercises live unmocked `ten/b200/draw_queue.py` `free_gib()`.
+2. **GPU vs. CPU byte-exact surface cutter parity (`cut_on_card/`):** compiles `cut_on_card/cut.cu` (`nvcc -O2 -std=c++17 -fmad=false -cudart shared`) alongside `cut_on_card/cut_cpu.cpp` (`g++ -O2 -std=c++17 -ffp-contract=off -fopenmp`), executes `mark_sheet` and `cut_sheet` on a synthetic 3D scroll block pool and surface mesh on the simulated B200, and asserts **0-byte difference** across every marked block and cut voxel.
+3. **Reader arithmetic & rounding primitives (`ten/base.h`):** compiles and executes a CUDA C++ kernel testing round-to-nearest-even `near16` and packed bfloat16 conversions (`pack<BF>`, `lo<BF>`, `hi<BF>`).
+
 ## Limits
 
 - **GPU requirements.** The primary `ten/b200/` pipeline requires compute capability `10.0` (B200) or `10.3` (B300) and more than 65 GB of free VRAM per active worker (or `8.0` via [`ten/a100/`](ten/a100/README.md) on A100). Each build loads compiled libraries specific to its target GPU architecture.
@@ -220,7 +248,7 @@ Always pass a fresh destination directory. Job 1 publishes to `new-maps/0001`, j
 
 ## Contributing & Support
 
-- Report bugs or open pull requests on [`mh0pe/fast-ink-maps`](https://github.com/mh0pe/fast-ink-maps/issues).
+- See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local test, `>= 95%` coverage, Docker, and simulated B200 CUDA verification workflows, or open issues and pull requests on [`mh0pe/fast-ink-maps`](https://github.com/mh0pe/fast-ink-maps/issues).
 - **Preserve locked baseline digests:** Do not modify baseline kernel or cutter sources (`ten/` baseline files, `cut_on_card/`, `fast_kit/`, `rewrite/`, `results/`, `DATA.md`, `NOTICE.md`, `LICENSE`) unless intentionally re-baselining `ten/run/sheet10.py` `state()` CRC32 digests (`d2d01b1a` / `77fe66e6`). Run `python3 -m pytest -q tests` locally before opening a pull request.
 - **Synthetic fixtures & open-data hygiene:** Use **synthetic fixtures only** in tests, issues, and pull requests. Never include unpublished papyrus readings, coordinates or crops from `PHerc. Paris 4` or `PHerc. 1447`, downloaded CT volumes, or raw `CC BY-NC 4.0` ink maps or model weights.
 
