@@ -2,7 +2,9 @@
 
 To look for ink in a scroll, its traced sheets are cut out of the scan and drawn with an ink reader, usually at several depths. With the two public readers this is slow. Make the readers faster, and the card waits for the scan instead.
 
-This program does the whole step on the card: it fetches the scan's packed blocks, unpacks and cuts them there, and draws both sides of every sheet with **Reader V5 and Reader V3**, rewritten for NVIDIA's B200. It draws 36 sheets of PHerc. 1545 at five depths in 255 and 236 seconds, for $1.74 and $1.62 of card time per 1,000 cm2. The table sets that beside an older program, which gives the released readers' exact maps, on the same sheets and card:
+This program does the whole step on the card: it fetches the scan's packed blocks, unpacks and cuts them there, and draws both sides of every sheet with **Reader V5 and Reader V3**, rewritten for NVIDIA's B200. It draws 36 sheets of PHerc. 1545 at five depths in 255 and 236 seconds, for $1.74 and $1.62 of card time per 1,000 cm2. The older program ran the released readers together and reproduced their maps exactly. We timed it at one depth and multiplied by five for the comparison below.
+
+![Five depths on a B200. The older estimate is 1,825 seconds. Measured runs took 308 seconds with separate depths and 255 or 236 seconds together. Grouping depths reduced downloads from 48.4 to 11.7 GB.](results/five-depths.png)
 
 | One B200, 152.6 cm2 of papyrus in the windows drawn, five depths, both readers, both sides | Start to last map | Times faster | Download | Card time for 1,000 cm2 |
 |---|---:|---:|---:|---:|
@@ -20,7 +22,9 @@ Two runs of the last row, 27 December 2026, at $3.76 an hour for a B200 on spot.
 - **Against the released readers, nearly.** Compared on the middle depth of these 36 sheets. The rewritten readers add numbers in another order. Reader V5's maps differ by one step of 254 in 8.5% of 20.6 million pixels. All but 24 pixels are within two steps, and the largest difference is 55. If a map is cut into ink and no ink at 102, 0.014% of the pixels change side. At 64 it is 0.66%. Reader V3 differs by one step at most.
 - **Every run checks itself.** It first draws a small known sheet of PHerc. 841, which must come out byte for byte. Otherwise nothing of the run is kept.
 
-`results/same_maps.csv` has the comparison, `results/speed.csv` and `results/cost.csv` the runs, `results/readers_alone.csv` the readers without a scan to fetch.
+![Reader V5 pixel classifications differ between the released and rewritten versions at 136,166 pixels (0.66%) with cutoff 64 and 2,846 pixels (0.014%) with cutoff 102.](results/cutoffs.png)
+
+The figures use the [run timings and downloads](results/speed.csv), [card costs](results/cost.csv) and [map comparisons](results/same_maps.csv). [Reader-only timings](results/readers_alone.csv) exclude scan fetching. To rebuild the figures, install Pillow and the DejaVu Sans fonts, then run [`python3 results/charts.py`](results/charts.py).
 
 ## What made it faster
 
