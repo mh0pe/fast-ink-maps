@@ -22,7 +22,7 @@ def five(p):
     else: key, v = os.path.basename(p)[6:-5], d
     v = {g(t): m for t, m in v.items()}; assert set(v) == FIVE and all(len(m) == 32 for m in v.values()), f'{p}: not the five sums of the known sheet'; return key, v, old
 def main(readers, ours, known, theirs=HERE + '/run/approved15.json'):
-    assert readers.endswith('_100') and len(readers) == 12, readers; a, b = sums(ours), sums(theirs); drew, v, old = five(known); lost = sorted(set(a) - set(b)); assert not lost, f'no approved map to compare with: {lost[:5]}'; sides = {s for s in FIVE for k in a if k.endswith(s)}
+    assert readers.endswith(('_100', '_103')) and len(readers) == 12, readers; a, b = sums(ours), sums(theirs); drew, v, old = five(known); lost = sorted(set(a) - set(b)); assert not lost, f'no approved map to compare with: {lost[:5]}'; sides = {s for s in FIVE for k in a if k.endswith(s)}
     assert sides == FIVE and len(a) >= 20, f'too little to compare: {len(a)} files, {sorted(sides)}'; bad = sorted(k for k in a if a[k] != b[k]); c = dict(old.get('compared', {})); c[readers] = dict(files=len(a), differ=len(bad), not_drawn=len(set(b) - set(a)), theirs='kit15a, readers 77fe66e6, 24 December 2026, 19:11 UTC')
     if bad: assert drew == readers, f'{len(bad)} files differ, so these readers need a known sheet of their own, not that of {drew}'; o = {readers: {t.replace('__v5r1g__', '__v5r1k__').replace('__v3g__', '__v3k__'): m for t, m in v.items()}}
     else: o = {k: v for k in (B300, *(k for k in old if k[-4:] in ('_100', '_103')), readers)}

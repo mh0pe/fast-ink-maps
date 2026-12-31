@@ -6,7 +6,7 @@
 #   TARGET/v3kit/src/vesuvius/      the 36 files of the prize team's code that Reader V3 imports
 #   TARGET/speed2/, TARGET/free/    today's program and its first rewriting: fast_kit/ and rewrite/ of this repository, looked for in FOLDER ..., beside this script and in the folders above it
 # Every file must have its SHA-256; one that doesn't match is thrown away and named, and the script ends with 1. What is already right stays, so a second call only checks (a second).
-# The python that runs the readers needs torch, numpy, opencv-python-headless, numcodecs; Reader V3 of today's program also einops, timm (with torchvision), huggingface_hub; nvcc for four small steps of today's program.
+# The python that runs the readers needs torch, numpy, opencv-python-headless, numcodecs; Reader V3 of today's program also einops, timm (with torchvision), huggingface_hub; nvcc for three small steps of today's program.
 set -e; [ -n "$1" ] || { sed -n '2,10p' "$0"; exit 2; }
 exec python3 - "$(cd "$(dirname "$0")" && pwd)" "$@" <<'EOF'
 import concurrent.futures, hashlib, http.client, os, sys, time, urllib.error, urllib.request

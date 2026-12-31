@@ -1,5 +1,8 @@
 setup,depths,sheets,windows_times_depths,start_to_last_map_s,times_faster_at_five_depths,downloaded_GB,maps_written,watts,card_memory_GB
 "older program: Readers V5 and V3 as released, both in one, with an averaging step for V3 that isn't in this folder",1,36,74,364.91,,9.73,296,703.0,32.9
-"new program, each depth by itself",5,36,370,308.39,5.92,48.35,1480,753.0,48.1
-"new program, a sheet's depths together",5,36,370,254.63,7.17,11.73,1480,852.0,51.1
+"new program, five separate starts (one per depth)",5,36,370,319.14,5.72,48.64,1480,749.2,51.4
+"new program, each depth by itself (one start)",5,36,370,308.39,5.92,48.35,1480,753.0,48.1
+"new program, a sheet's depths together, first run",5,36,370,254.63,7.17,11.73,1480,852.0,51.1
 "new program, a sheet's depths together, second run",5,36,370,236.41,7.72,11.73,1480,928.0,51.4
+"new program, pre-staged shared disk and 37-layer five-depth cut, first run",5,36,370,264.21,6.91,0.00,1480,857.0,51.0
+"new program, pre-staged shared disk and 37-layer five-depth cut, second run",5,36,370,234.42,7.78,0.00,1480,932.0,50.7
