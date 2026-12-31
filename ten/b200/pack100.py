@@ -1,12 +1,28 @@
-"""What only the B200's pack needs, beside the drawing programs.
-card()                 a B200, or nothing is drawn
+"""What the GPU-specific pack needs, beside the drawing programs.
+card()                 verify that the GPU matches the pack
 versions(), others()   card, driver, PyTorch, NVIDIA's convolutions: what last digits may depend on besides the steps; and which of them are not those of the B300 whose maps were approved
 packing()              does this machine pack the same numbers into the same file bytes as that B300's machine did? If not, other bytes don't mean other numbers
 todays_steps()         the three small steps that today's program (both5.py) would compile for itself, ready-made"""
 import glob, hashlib, io, os, shutil, subprocess, sys, zipfile, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); B300 = dict(torch='2.16.0+cu132', cuda='13.2', convolutions=92801, driver='620.70.10')          # run/compared/2026-12-24_1911/draw.json: the maps drawn by the approved readers (state 77fe66e6)
+TARGET = '100'  # Replaced by names100.py in the generated pack.
+
+def detect():
+    import torch
+    major, minor = torch.cuda.get_device_capability()
+    target = {(10, 0): '100', (10, 3): '103'}.get((major, minor))
+    if target is None:
+        raise RuntimeError(f'Expected B200 (10.0) or B300 (10.3), got {major}.{minor}')
+    return target
+
 def card():
-    import torch; c = torch.cuda.get_device_capability(); assert c == (10, 0), f"this pack is for a B200 (kind 10.0): this {torch.cuda.get_device_name()} (kind {c[0]}.{c[1]}) would draw its own last digits under the B200's names"
+    found = detect()
+    if found != TARGET:
+        raise RuntimeError(f'Pack built for sm_{TARGET}, current GPU is sm_{found}. Rebuild with server.sh on this GPU.')
+
+if __name__ == '__main__':
+    print(detect())
+
 def versions():
     import torch, cv2
     try: smi = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version,memory.total,power.limit,clocks.max.sm', '--format=csv,noheader'], capture_output=True, text=True, timeout=20).stdout.strip().split('\n')[0]

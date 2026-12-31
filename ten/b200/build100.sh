@@ -1,5 +1,5 @@
 #!/bin/bash
-# build100.sh WORK [run]: the B200's readers, from this repository alone, as one file: WORK/reader100.tgz. With the word `run` also WORK/run100.tgz: the same and every program and ready-made step that a drawing run needs (WORK/run: the same, unpacked).
+# build100.sh WORK [run]: the B200 or B300 readers, from this repository alone, as one file: WORK/reader100.tgz. With the word `run` also WORK/run100.tgz: the same and every program and ready-made step that a drawing run needs (WORK/run: the same, unpacked).
 #   bash build100.sh /tmp/b200 run          is all that a bare Ubuntu with g++ and python3 needs. Compilers and sources that aren't there are fetched from the public package store, each with its checksum (tools100.py).
 # WORK: a folder of its own for the build, outside the repository. WORK/lib keeps every compiled step under a name with the checksum of its sources: what is there isn't compiled again.
 # KNOWN: the folder with check10/sheet/, three small files (x.tif, y.tif, z.tif, 94 KB): the sheet of PHerc. 841 that every run draws first. Default: check10/ beside this script.
@@ -9,6 +9,9 @@
 # Names:        SAME=1: the B300's, __v5r1g__ and __v3g__. Refused unless known100.json (same100.py makes it) says for these very steps that no map differs from the approved ones, and holds the known sheet's sums. Otherwise __v5r1k__ and __v3k__.
 # N: the folder with bin/nvcc, if it needn't be fetched. Taken only if it is CUDA 13.2.86 and whole (pip packages nvidia-cuda-nvcc, -nvvm, -cuda-crt, -cuda-runtime and nvidia-cuda-cccl). CUT: the folder with feed.so and cut_cpu.so, if they needn't be made (cut100.sh). CC: another way to compile, called as CC SOURCE OUT ARCH FLAGS...
 # T: the folder of ten.py, if this one doesn't lie in it.
+# server.sh detects the GPU. Offline builds default to the original B200 target.
+export INK_SM=${INK_SM:-100}
+case "$INK_SM" in 100|103) ;; *) echo "INK_SM must be 100 (B200) or 103 (B300)" >&2; exit 2;; esac
 set -e; H=$(cd "$(dirname "$0")" && pwd); T=$(cd "${T:-$H/..}" && pwd); [ -f "$T/ten.py" ] || { echo "no ten.py in $T: set T"; exit 2; }; W=${1:?a folder for the build}; mkdir -p "$W/lib"; W=$(cd "$W" && pwd); RUN=$2; T0=$(date +%s)
 case "$W/" in "$(git -C "$T" rev-parse --show-toplevel 2>/dev/null || echo /nowhere)"/*) echo "WORK must not lie in the repository"; exit 2;; esac
 [ -n "$KNOWN" ] || [ ! -d "$H/check10" ] || KNOWN=$H; if [ -n "$KNOWN" ]; then for d in check10/sheet sheet .; do if [ -f "$KNOWN/$d/x.tif" ]; then SHEET=$(cd "$KNOWN/$d" && pwd); break; fi; done; [ -n "$SHEET" ] || { echo "no known sheet in $KNOWN"; exit 2; }; fi
@@ -17,6 +20,7 @@ case "$W/" in "$(git -C "$T" rev-parse --show-toplevel 2>/dev/null || echo /nowh
 # ---- what belongs to the pack: ten.py for this card, every module it imports, the sources of its steps; and the list of steps to compile
 python3 -I - <<'P'
 import ast, glob, os, re, shutil, subprocess, sys, zlib
+sm = os.environ['INK_SM']
 H, T, RUN = (os.environ[k] for k in ('H', 'T', 'RUN')); NEW, LIB = ([os.path.join(os.environ['FROM'], d) for d in os.environ.get(k, '').split()] for k in ('NEW', 'LIB')); C, K = T + '/../cut_on_card', T + '/../fast_kit'; used = set(); J = []
 def pick(f, *D):
     a = [f'{d}/{f}' for d in NEW if os.path.exists(f'{d}/{f}')]; assert len(a) < 2, f'{f} lies in more than one folder of NEW: {a}'; used.update(a); a = a or [f'{d}/{f}' for d in D if os.path.exists(f'{d}/{f}')]; return a[0] if a else None
@@ -38,14 +42,14 @@ for e in sorted((g for d in NEW for g in glob.glob(d + '/edit_*.py')), key=os.pa
 follow([m + '.py' for m in modules('src/ten.py')], 'src', T); KITS = next(ast.literal_eval(n.value) for n in ast.parse(open('src/ten.py').read()).body if isinstance(n, ast.Assign) and n.targets[0].id == 'KITS')
 for name, F in KITS.items():
     for f in F: p = pick(f, T); assert p, f'{name}: there is no {f}'; shutil.copy(p, 'src/')
-    F = ['src/' + f for f in F]; closed(name, F); a = '100' if name == 'ten' else '100a'; J.append((f'{name}_{a}_{crc(*F):08x}.so', F[-1], a))
+    F = ['src/' + f for f in F]; closed(name, F); a = sm if name == 'ten' else sm + 'a'; J.append((f'{name}_{a}_{crc(*F):08x}.so', F[-1], a))
 if RUN == 'run':
     for f, D in [(f, T + '/run') for f in ('map10.cu',)]: shutil.copy(pick(f, D), 'kit/')
     for f in ('cut.cu', 'cut.h', 'cut_api.h', 'feed.cpp'): shutil.copy(f'{C}/{f}', 'kit/')          # the cutter's own files are not exchanged by NEW: cut100.sh takes them from the same place
     follow([f + '.py' for f in 'both10 sheet10 build10 cardcut both5 card_unpack v5_graphs2_t v5_last'.split()], 'kit', T + '/run', C, K); [shutil.copy(f'{H}/{f}', 'kit/') for f in ('pack100.py', 'maps100.py', 'no_compiler.sh')]
-    J += [(f'map10_100_{crc("kit/map10.cu"):08x}.so', 'kit/map10.cu', '100')]; F = ['kit/cut.h', 'kit/cut_api.h', 'kit/cut.cu']; closed('cut', F); J.append((f'cut_100_{crc(*F):08x}.so', F[-1], '100a', '-fmad=false'))          # the cutter's library is named after the kind of card alone, as the B300's; its sums must not be drawn together
-    for m, w, more in (('v5_graphs2_t', 'norms_U_100', ''), ('v5_last', 'v5last_U_100_8', '-DSPREAD=8'), ('v5_last', 'v5last_U_100_16', '-DSPREAD=16')):          # today's own small steps; U: the user's number, set when a run starts
-        cu = next(ast.literal_eval(n.value) for n in ast.parse(open(f'kit/{m}.py').read()).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'CU'); open(f'step/{m}.cu', 'w').write(cu); J.append((f'{w}_{zlib.crc32(cu.encode())}.so', f'step/{m}.cu', '100', more))
+    J += [(f'map10_{sm}_{crc("kit/map10.cu"):08x}.so', 'kit/map10.cu', sm)]; F = ['kit/cut.h', 'kit/cut_api.h', 'kit/cut.cu']; closed('cut', F); J.append((f'cut_{sm}_{crc(*F):08x}.so', F[-1], sm + 'a', '-fmad=false'))          # the cutter's library is named after the kind of card alone, as the B300's; its sums must not be drawn together
+    for m, w, more in (('v5_graphs2_t', f'norms_U_{sm}', ''), ('v5_last', f'v5last_U_{sm}_8', '-DSPREAD=8'), ('v5_last', f'v5last_U_{sm}_16', '-DSPREAD=16')):          # today's own small steps; U: the user's number, set when a run starts
+        cu = next(ast.literal_eval(n.value) for n in ast.parse(open(f'kit/{m}.py').read()).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'CU'); open(f'step/{m}.cu', 'w').write(cu); J.append((f'{w}_{zlib.crc32(cu.encode())}.so', f'step/{m}.cu', sm, more))
 idle = [f for d in NEW for f in glob.glob(d + '/*') if f.endswith(('.py', '.cu', '.h', '.html', '.cpp')) and f not in used]; assert not idle, f'in NEW, but no part of the pack: {idle}'
 other = [f for f in used if not any(os.path.exists(f'{d}/{os.path.basename(f)}') and open(f'{d}/{os.path.basename(f)}', 'rb').read() == open(f, 'rb').read() for d in (T, T + '/run', C, K))]
 if NEW: print('from NEW, and not as in the repository:', ' '.join(sorted(map(os.path.basename, other))) or 'nothing')
@@ -67,14 +71,23 @@ tar_ run reader100.tgz; [ "$RUN" = run ] || exit 0
 cp kit/* run/; mkdir -p run/today run/check10; python3 -I "$H/names100.py" run
 python3 -I - <<'P'
 import ast, glob, json, os, shutil, sys, types, zlib
+sm = os.environ['INK_SM']
 H = os.environ['H']; SAME = os.environ.get('SAME') == '1'; SHEET, CUT = os.environ.get('SHEET'), os.environ.get('CUT'); g = lambda t: t.replace('__v5r1k__', '__v5r1g__').replace('__v3k__', '__v3g__')
 for j in (l.split() for l in open('wanted')):
     if j[1].startswith('step/'): shutil.copy('lib/' + j[0], 'run/today/')
-    elif j[1].startswith('kit/'): shutil.copy('lib/' + j[0], 'run/' + ('variance10_100.so' if j[0].startswith('variance10') else j[0]))
-f = next(n for n in ast.parse(open('run/sheet10.py').read()).body if isinstance(n, ast.FunctionDef) and n.name == 'state'); d = dict(os=os, zlib=zlib, HERE=os.path.abspath('run')); sys.modules['build10'] = types.ModuleType('build10'); exec(compile(ast.Module([f], []), 'sheet10.py', 'exec'), d); key = d['state']() + '_100'          # sheet10's own function
+    elif j[1].startswith('kit/'): shutil.copy('lib/' + j[0], 'run/' + j[0])
+f = next(n for n in ast.parse(open('run/sheet10.py').read()).body if isinstance(n, ast.FunctionDef) and n.name == 'state'); d = dict(os=os, zlib=zlib, HERE=os.path.abspath('run')); sys.modules['build10'] = types.ModuleType('build10'); exec(compile(ast.Module([f], []), 'sheet10.py', 'exec'), d); key = d['state']() + '_' + sm          # sheet10's own function
 s = json.load(open(H + '/known100.json')) if os.path.exists(H + '/known100.json') else {}; v = s.get(key)          # same100.py makes it: the known sheet's sums for each pack, and what the comparison with the approved maps said
-if SAME: b = s.get('compared', {}).get(key, {}); assert b.get('files', 0) >= 20 and b.get('differ') == 0, f'the B300\'s names are only for steps whose maps were compared with the approved ones and are the same bytes: known100.json says {b or "nothing"} for {key}. See same100.py'; assert v and any('__v5r1g__' in t for t in v), f'known100.json has no known sheet for {key} under the B300\'s names'
-k = lambda t: g(t).replace('__v5r1g__', '__v5r1k__').replace('__v3g__', '__v3k__'); json.dump({n: v for n, v in s.items() if n[-4:] in ('_100', '_103')} if SAME else {key: {k(t): m for t, m in v.items()}} if v else {}, open('run/check10/maps.json', 'w'), indent=0)          # SAME: one list for both cards
+if SAME:
+    result = s.get('compared', {}).get(key, {})
+    is_reference = key == '77fe66e6_103'
+    compared = result.get('files', 0) >= 20 and result.get('differ') == 0
+    assert is_reference or compared, f'No matching approval for {key}. See same100.py.'
+    assert v and any('__v5r1g__' in t for t in v), f'No approved known-sheet hashes for {key}.'
+else:
+    v = {g(t).replace('__v5r1g__', '__v5r1k__').replace('__v3g__', '__v3k__'): md5 for t, md5 in v.items()} if v else None
+with open('run/check10/maps.json', 'w') as f:
+    json.dump({key: v} if v else {}, f, indent=0)
 if SHEET: os.makedirs('run/check10/sheet'); [shutil.copy(f'{SHEET}/{a}.tif', 'run/check10/sheet/') for a in 'xyz']
 else: print('without the known sheet (no check10/ beside build100.sh, KNOWN not set): sheet10.py and maps100.py will refuse to run')
 [shutil.copy(f'{CUT}/{f}', 'run/') for f in ('feed.so', 'cut_cpu.so')]

@@ -1,4 +1,4 @@
-"""What the parts of a run on the B200 share: start, instruments, records. Every part is a program of its own: python <part>.py PACK BASE RES ...
+"""What the parts of a run on either GPU share: start, instruments, records. Every part is a program of its own: python <part>.py PACK BASE RES ...
 PACK: the unpacked run100.tgz; BASE: the folder of base.sh; RES: where records go. A record is written again after every step, so that what was measured stays when a part breaks off."""
 import json, os, sys, threading, time, traceback
 T0 = time.time(); HERE = os.path.dirname(os.path.abspath(__file__))
@@ -14,7 +14,7 @@ class Record(dict):
         s.save(); return s[name]
 def begin(pack, base):
     """places, the driver's own store of translated steps, torch, the pack's programs -> torch, both10, ten, meter"""
-    pack, base = os.path.abspath(pack), os.path.abspath(base); sys.dont_write_bytecode = True; sys.path.insert(0, pack); import maps100; maps100.setup(base); import quick10; quick10.start(os.environ['NVCACHE']); import torch, pack100, both10, ten; quick10.wait(); pack100.todays_steps(); assert all(os.path.dirname(os.path.abspath(m.__file__)) == pack for m in (maps100, quick10, pack100, both10, ten)), 'a program from another place than the pack'
+    pack, base = os.path.abspath(pack), os.path.abspath(base); sys.dont_write_bytecode = True; sys.path.insert(0, pack); import maps100; maps100.setup(base); import quick10; quick10.start(os.environ['NVCACHE']); import torch, pack100, both10, ten; quick10.wait(); pack100.card(); pack100.todays_steps(); assert all(os.path.dirname(os.path.abspath(m.__file__)) == pack for m in (maps100, quick10, pack100, both10, ten)), 'a program from another place than the pack'
     if HERE not in sys.path: sys.path.append(HERE)
     import joule; print(f'{time.time() - T0:7.1f} s  programs there', flush=True); return torch, both10, ten, joule.Meter()
 def laps(torch, m, L, sec=2., first=.5):
