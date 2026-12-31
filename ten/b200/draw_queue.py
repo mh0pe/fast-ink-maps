@@ -53,7 +53,7 @@ def validate(path):
     return items
 
 
-def start(work, program, dest, scratch, index, path, items):
+def start(work, program, dest, scratch, index, path, items, *, host_gib=12):
     tag = f"{index:04d}"
     pending = dest / f".{tag}.partial"
     pending.mkdir()
@@ -69,7 +69,7 @@ def start(work, program, dest, scratch, index, path, items):
     env = dict(os.environ, PYTHONPATH=str(work / "extra"), PYTHONNOUSERSITE="1",
                PYTHONDONTWRITEBYTECODE="1", SCAN_MEMORY_NAME=str(scratch / "scan-cache"))
     env.pop("PYTHONOPTIMIZE", None)  # Keep the reader's validation assertions.
-    env.setdefault("SCAN_MEMORY", "4")
+    env.setdefault("SCAN_MEMORY", str(max(4, min(16, host_gib // 3))))
     print(f"{tag} starting {path}", flush=True)
     with (pending / "run.log").open("w") as log:
         child = subprocess.Popen(
@@ -98,7 +98,18 @@ def draw(work, dest, manifests, workers, gpu_gib, host_gib):
         try:
             while jobs or live:
                 while jobs and len(live) < slots:
-                    live.append(start(work, program, dest, Path(tmp), *jobs.popleft()))
+                    if live:
+                        gpu_now, host_now = free_gib()
+                        if gpu_now < gpu_gib or host_now < host_gib:
+                            break
+                    elif failed:
+                        gpu_now, host_now = free_gib()
+                        if gpu_now < gpu_gib or host_now < host_gib:
+                            raise RuntimeError(
+                                f"Need {gpu_gib} GiB GPU and {host_gib} GiB host RAM to start next job. "
+                                f"Available {gpu_now:.1f} and {host_now:.1f} GiB."
+                            )
+                    live.append(start(work, program, dest, Path(tmp), *jobs.popleft(), host_gib=host_gib))
                 for task in list(live):
                     child, pending, tag = task
                     if child.poll() is None:

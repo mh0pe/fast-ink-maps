@@ -2,6 +2,16 @@ compared,files_or_pixels,result
 "New program: five depths each by itself, together, and from the shared disk (five set-ups)",1480 files each,the same bytes in every set-up
 New program on a B200 against the same program on a B300,27 files (three published pieces of PHerc. 841),the same bytes
 "Reader V5, new against released program, middle depth, PHerc. 1545",20.6 million pixels,8.5% differ by one step of 254; all but 24 pixels within two steps; largest difference 55
-"Reader V5, pixels that change side at a cutoff of 102",20.6 million pixels,2846 (0.014%)
 "Reader V5, pixels that change side at a cutoff of 64",20.6 million pixels,136166 (0.66%)
+"Reader V5, pixels that change side at a cutoff of 102",20.6 million pixels,2846 (0.014%)
+"Reader V5, pixels that change side at a cutoff of 127",20.6 million pixels,1054 (0.0051%)
+"Reader V5, pixels that change side at a cutoff of 152",20.6 million pixels,376 (0.0018%)
+"Reader V5, pixels that change side at a cutoff of 191",20.6 million pixels,64 (0.00031%)
 "Reader V3, new against released program, middle depth, PHerc. 1545",20.6 million pixels,"1.0% differ by one step, none by more"
+"Reader V3, pixels that change side at a cutoff of 64",20.6 million pixels,16670 (0.081%)
+"Reader V3, pixels that change side at a cutoff of 102",20.6 million pixels,526 (0.0026%)
+"Reader V3, pixels that change side at a cutoff of 127",20.6 million pixels,221 (0.0011%)
+"Reader V3, pixels that change side at a cutoff of 152",20.6 million pixels,98 (0.00048%)
+"Reader V3, pixels that change side at a cutoff of 191",20.6 million pixels,37 (0.00018%)
+"Reader V5 against 32-bit float reference on PHerc. 841",three published surfaces,"mean abs diff 0.0000183 (max 0.00025) vs 0.00064 (max 0.0040) for released BF16 V5 (18x to 35x closer)"
+"Reader V5 binary decisions at 0.50 on 12 PHerc. 841 windows (T4)",440605 pixels,"8 pixels differ between float16 and float32 vs 5072 from a 96-pixel tile-grid shift (median AUROC change 0.0000)"

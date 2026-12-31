@@ -1,8 +1,15 @@
 what,when_utc,dollars_for_1000_cm2_at_five_depths,sheet_cm2,kind
-"Card time, older program: both released readers in one, with an averaging step for V3 that isn't in this folder, live from the public store",2026-12-27,12.49,152.6,"one depth timed (364.91 s), times five"
-"Card time, new program, each depth by itself",2026-12-27,2.11,152.6,timed
-"Card time, new program, a sheet's depths together, first run",2026-12-27,1.74,152.6,timed
-"Card time, new program, a sheet's depths together, second run",2026-12-27,1.62,152.6,timed
-"Everything in, the two released programs on a rented B300 billed by the second",2026-12-24,48.70,76,"a small job, start counted; one depth, times five; the second half of the older reader taken as long as the first"
-"Everything in, new program, live from the public store",2026-12-25,3.19,23265,"whole scrolls: machine hours from start to stop, idle time and starts included"
-"Everything in, new program, from a shared fast disk (that program is not in this folder)",2026-12-26,2.11,21447,"whole scrolls: machine hours from start to stop, idle time, starts, fetching and disk included"
+"Card time, older program: both released readers in one, with an averaging step for V3 that isn't in this folder, live from the public store (B200)",2026-12-27,12.49,152.6,"one depth timed (364.91 s), times five"
+"Card time, new program, five separate starts (B200)",2026-12-27,2.18,152.6,timed
+"Card time, new program, each depth by itself, one start (B200)",2026-12-27,2.11,152.6,timed
+"Card time, new program, a sheet's depths together, first run (B200)",2026-12-27,1.74,152.6,timed
+"Card time, new program, a sheet's depths together, second run (B200)",2026-12-27,1.62,152.6,timed
+"Card time, new program, pre-staged shared disk and 37-layer cut, first run (B200)",2026-12-27,1.81,152.6,"timed (7.69 GB read from pre-staged disk)"
+"Card time, new program, pre-staged shared disk and 37-layer cut, second run (B200)",2026-12-27,1.60,152.6,"timed (7.69 GB read from pre-staged disk)"
+"Everything in, the two released programs on a rented Modal B300 billed by the second",2026-12-24,48.70,76,"a small job, start counted; one depth, times five; second half of older reader taken as long as first"
+"Everything in, older single-pass program (both5.py) on a rented Modal B300",2026-12-24,19.70,76,"same 38 surfaces at one depth (116 s, $0.30), times five"
+"Everything in, new program on spot Nebius B300s ($7.26/h), live from the public store",2026-12-25,4.26,26778,"one-depth runs scaled to five ($1.88/1,000 cm2 card time only)"
+"Everything in, new program on spot Verda B200s ($3.76/h), live from the public store",2026-12-25,3.19,23265,"10 whole scrolls: machine hours from start to stop, idle time and starts included"
+"Everything in, new program on spot Verda B200s with shared fast disk and 37-layer cut (11-scroll day average)",2026-12-26,2.11,21447,"11 whole scrolls (1,843 cm2/card-h): machine hours, starts, fetching and shared disk included"
+"Everything in, new program on up to 4 spot Verda B200s streaming from shared fast disk (6-scroll peak window)",2026-12-26,1.73,13189,"first 6 whole scrolls on 26 Dec (2,246 cm2/card-h; $1.17/1,000 cm2 card time only)"
+"Everything in, new program on spot Verda B200s, multi-scroll queue batch",2026-12-28,1.40,7957,"26 draw jobs (17,665 windows, 66,420 maps in 2.63 h; $11.13 account balance delta)"

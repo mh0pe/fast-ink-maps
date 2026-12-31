@@ -88,6 +88,40 @@ class TestQueue(unittest.TestCase):
         with self.assertRaises(ValueError):
             draw_queue.validate(path)
 
+    def test_waits_for_headroom_while_sibling_runs(self):
+        jobs = []
+        for name in ("a", "b", "c"):
+            row = dict(scroll="demo", volume="scan", name=name, src="mesh", out="/vol/in/a")
+            path = self.work / f"{name}.json"
+            path.write_text(json.dumps([row]))
+            jobs.append(path)
+        readings = iter([(200.0, 128.0), (45.0, 80.0), (45.0, 80.0), (95.0, 80.0), (95.0, 80.0)])
+        calls = 0
+
+        def fake_free():
+            nonlocal calls
+            calls += 1
+            return next(readings, (200.0, 128.0))
+
+        with patch.object(draw_queue, "free_gib", side_effect=fake_free):
+            rc = draw_queue.draw(self.work, self.dest, jobs, 2, 80, 48)
+        self.assertEqual(rc, 0)
+        self.assertGreaterEqual(calls, 3)
+        for tag in ("0001", "0002", "0003"):
+            self.assertTrue((self.dest / tag).is_dir())
+
+    def test_same100_accepts_b300_suffix(self):
+        import same100
+        five = {k: "0" * 32 for k in same100.FIVE}
+        maps = {f"p{i}/{name}": "a" * 32 for i in range(4) for name in same100.FIVE}
+        ours = self.work / "ours.json"
+        theirs = self.work / "theirs.json"
+        known = self.work / "known.json"
+        ours.write_text(json.dumps(maps))
+        theirs.write_text(json.dumps(maps))
+        known.write_text(json.dumps({"known sheet": {"abcdef12_103": five}}))
+        self.assertEqual(same100.main("abcdef12_103", str(ours), str(known), str(theirs)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

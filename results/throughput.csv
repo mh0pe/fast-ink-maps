@@ -1,0 +1,10 @@
+category,setup,card,before,after,ratio,scope,parity_or_note
+cutting,"cut_on_card GPU cutting vs CPU layer cutting (download per cm2)",B300,319 MB/cm2,10.2 MB/cm2,31.3x less,"117 windows (210 cm2) in 6.5 s (32.3 cm2/s, 0.55 to 0.60 ms/cm2 GPU)","70/70 drawn files byte-identical"
+cutting,"cut_on_card GPU cutting vs CPU layer cutting (CPU seconds per cm2)",B300,4.3 CPU-s/cm2,0.16 CPU-s/cm2,26.9x less,"117 windows (210 cm2); 10 to 15 MB/cm2 and 0.16 to 0.24 CPU-s/cm2 across runs","70/70 drawn files byte-identical"
+workers,"1 vs 2 independent workers on one GPU (live S3)",B200,2.57 cm2/s,4.08 cm2/s,1.59x,"PHerc. 841, 5 traced sheets, 32.5 cm2 (12.64 s -> 7.96 s)","336/336 files byte-identical; 6.88 cm2/s pre-staged in RAM"
+workers,"1 vs 2 independent workers on one GPU (live S3)",B300,3.8 cm2/s,7.9 cm2/s,2.08x,"Nebius draw-3, 506 cm2 live S3 queue (57% -> 98% GPU busy)","measured on production queue"
+fetch,"PHerc. 1545 whole scroll (403 sheets, 5 depths): separate -> grouped depths",none,619.3 GB,144.3 GB,4.3x less,"counted from real sheets (within 0.5% of logged run)","same scan blocks"
+fetch,"PHerc. 1545 whole scroll (403 sheets, 5 depths): separate -> neighbor order + 5-depth cut",none,619.3 GB,69.5 GB,8.9x less,"counted from real sheets","same scan blocks"
+fetch,"PHerc. 1545 whole scroll (403 sheets, 5 depths): separate -> shared disk once",none,619.3 GB,49.5 GB,12.5x less,"counted from real sheets; used on 26 Dec (1,334,169 hits / 1 miss)","same scan blocks"
+dispatch,"4-B200 streaming queue vs wave barrier replay",B200,3.61 h,2.31 h,1.56x,"9 whole scrolls of 26 Dec (18,686 cm2, 8.2 h draw time)","simulation from logged times; saves $0.56/1,000 cm2"
+end_to_end,"B300 scan-to-saved-maps, 19 traced sheets of PHerc. 841",B300,,25.1 s,,"101.3 cm2 (42 windows): 7.6 s start, 16.3 s draw, <0.8 s GPU cut (22 CPU-s)","$0.066 total ($0.65 per 1,000 cm2 at 1 depth)"
