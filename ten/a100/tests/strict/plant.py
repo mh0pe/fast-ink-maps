@@ -1,0 +1,4 @@
+"""planted faults of the kind the checker must see. python plant.py file k out"""
+import sys
+P = {1: ('if(got){ here<0>(); settled();', 'if(got){ settled();'), 2: ('T_(3) multiply(Int<1>()); if(j+1<NR) bell_ring(kused(team),256);', 'T_(3) if(j+1<NR) bell_ring(kused(team),256); multiply(Int<1>());'), 3: ('if(it+1<i1) take(it+1);\n    here<0>(); __syncthreads();', 'if(it+1<i1) take(it+1);\n    __syncthreads(); here<0>();'), 4: ('else if(more_==1) here<1>();', 'else if(more_==1) here<2>();'), 5: ('T_(1) multiply(Int<0>()); if(j+1<NR) bell_ring(uused(team),256);', 'T_(1) if(j+1<NR) bell_ring(uused(team),256); multiply(Int<0>());'), 6: ('if(++free_==QN) free_=0;', 'if(++free_==QN-1) free_=0;')}
+s = open(sys.argv[1]).read(); a, b = P[int(sys.argv[2])]; assert s.count(a) == 1, (sys.argv[2], s.count(a)); open(sys.argv[3], 'w').write(s.replace(a, b))

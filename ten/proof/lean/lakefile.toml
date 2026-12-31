@@ -1,0 +1,15 @@
+name = "rewrite"
+defaultTargets = ["Rewrite", "Second", "Third", "Fourth", "Fifth"]
+[[lean_lib]]
+name = "Rewrite"
+[[lean_lib]]
+name = "Second"
+
+[[lean_lib]]
+name = "Third"
+
+[[lean_lib]]
+name = "Fourth"
+
+[[lean_lib]]
+name = "Fifth"
