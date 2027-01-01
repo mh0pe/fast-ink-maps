@@ -41,11 +41,12 @@ change('sheet10.py', ('import os, sys, json, time, zlib, glob, hashlib,', 'impor
     ("zip(f, FIVE)}); [os.remove(p) for p in f]", "zip(f, FIVE)}); known or [os.makedirs(f'{maps}/prof/{run}_known', exist_ok=True), *(shutil.copy(p, f'{maps}/prof/{run}_known/') for p in f)]; [os.remove(p) for p in f]"),          # where nothing was stored yet, the five files are kept: they can then be compared number by number later
     ("f'the known sheet came out another way: {bad}'", "f'the known sheet came out another way: {bad}; this machine: {pack100.versions()}'"),
     ("card=torch.cuda.get_device_name(), ready=r['ready'],", "card=torch.cuda.get_device_name(), versions=pack100.versions(), packs_files_as_the_b300=pack100.packing(), memory_refused=torch.cuda.memory_stats().get('num_ooms', 0), ready=r['ready'],"))
+target_tuple = "(('100', '103') if name == 'ten' else ('100a', '103a'))" if TARGET == '100' else "(('103',) if name == 'ten' else ('103a',))"
 change('build10.py',
     ("sys.path[:0] = [p for p in ('/w/speed2', '/w', '/opt/v5') if p not in sys.path]", "sys.path += [p for p in ('/w/speed2', '/w', '/opt/v5') if p not in sys.path]"),
-    ("(('103', '86') if name == 'ten' else ('103a',))", f"(('{TARGET}',) if name == 'ten' else ('{TARGET}a',))"),
+    ("(('103', '86') if name == 'ten' else ('103a',))", target_tuple),
     ("def todays(card='103'):", f"def todays(card='{TARGET}'):"))
-other = '103' if TARGET == '100' else '100'
+forbidden = ('lib_100', "'100", '100a', '(10, 0)', 'lib_103') if TARGET == '103' else ('lib_103', 'lib_100')
 left = [f'{f}: {line.strip()[:120]}' for f in F for line in open(f'{D}/{f}')
-        if any(s in line for s in (f'lib_{other}', f"'{other}", f'{other}a', f'(10, {other[-1]})'))]
+        if any(s in line for s in forbidden)]
 assert not left, f'still asks for another card: {left}'

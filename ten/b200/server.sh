@@ -16,10 +16,15 @@ if [ "$SETUP" = 1 ] && [ -n "$INK_SM" ]; then
     case "$INK_SM" in 100|103) ;; *) say 'INK_SM must be 100 or 103'; exit 2;; esac
 else
     detected=$("$PY" "$H/pack100.py") || { say 'Could not select a GPU build target'; exit 2; }
-    if [ -n "$INK_SM" ] && [ "$INK_SM" != "$detected" ]; then
-        say "INK_SM=$INK_SM does not match the selected GPU (sm_$detected)"; exit 2
+    if [ -n "$INK_SM" ]; then
+        if [ "$INK_SM" = 100 ] && [ "$detected" = 103 ]; then
+            : # B200 packs (INK_SM=100) include both sm_100 and sm_103 binaries.
+        elif [ "$INK_SM" != "$detected" ]; then
+            say "INK_SM=$INK_SM does not match the selected GPU (sm_$detected)"; exit 2
+        fi
+    else
+        INK_SM=$detected
     fi
-    INK_SM=$detected
 fi
 export INK_SM
 if [ -z "$N" ]; then for d in "$("$PY" -c 'import nvidia; print(list(nvidia.__path__)[0])' 2>/dev/null)/cu13" "$(dirname "$(dirname "$(command -v nvcc 2>/dev/null)")")" $(ls -d /work/*/lib/python3*/site-packages/nvidia/cu13 /work/lib/python3*/site-packages/nvidia/cu13 /work/*/*/lib/python3*/site-packages/nvidia/cu13 /usr/local/cuda 2>/dev/null); do [ -x "$d/bin/nvcc" ] && { N=$d; break; }; done; fi

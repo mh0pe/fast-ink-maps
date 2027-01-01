@@ -5,4 +5,4 @@ cmake -S "$V" -B "$T" -DVC_DELTA3D_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release -D
 g++ -O3 -std=c++17 -shared -fPIC feed.cpp "$T/libvc_delta3d.a" -o feed.so -l:libssl.so.3 -l:libcrypto.so.3 -lpthread -lm
 g++ -O3 -std=c++17 -mavx2 -mfma -ffp-contract=off -fopenmp -shared -fPIC cut_cpu.cpp -o cut_cpu.so
 ! objdump -T ./feed.so ./cut_cpu.so | grep -oE 'GLIBC_2\.(3[6-9]|[4-9][0-9])' | sort -u | grep . || { echo "these libraries would not load on Ubuntu 22.04: see above"; exit 1; }
-for a in 103a 86 80; do "$N" -O3 -std=c++17 -fmad=false -shared -Xcompiler -fPIC -gencode arch=compute_$a,code=sm_$a cut.cu -o cut_${a%a}_$H.so; done; ls -l *.so
+for a in 100a 103a 86 80; do "$N" -O3 -std=c++17 -fmad=false -shared -Xcompiler -fPIC -gencode arch=compute_$a,code=sm_$a cut.cu -o cut_${a%a}_$H.so; done; ls -l *.so

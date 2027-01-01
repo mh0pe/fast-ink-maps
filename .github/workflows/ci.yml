@@ -176,6 +176,21 @@ jobs:
           print(f"Validated {len(md_files)} Markdown files, {len(r_headings)} README headings, and ADDITIONS.md snippets.")
           PY
 
+      - name: Verify Commitizen configuration and latest commit message
+        run: |
+          pip install commitizen setuptools
+          pip install --no-build-isolation --no-deps -e .
+          ver="$(cz version --project)"
+          echo "cz version --project => $ver"
+          test "$ver" = "2027.1.a"
+          git log -1 --no-merges --pretty=%B > /tmp/cz_msg.txt
+          cz check --commit-msg-file /tmp/cz_msg.txt
+          rm -f /tmp/cz_msg.txt
+
+      - name: Check PR commit messages with Commitizen
+        if: github.event_name == 'pull_request'
+        run: cz check --rev-range origin/main..HEAD --allow-abort
+
   docker:
     name: Docker CPU build & test
     runs-on: ubuntu-latest

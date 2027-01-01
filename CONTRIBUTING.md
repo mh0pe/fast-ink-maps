@@ -13,8 +13,9 @@ are locked byte-for-byte against `origin/main` by
 [`tests/test_additions_and_invariants.py`](tests/test_additions_and_invariants.py).
 
 - Do **not** modify or delete baseline files unless intentionally performing a full re-baseline of
-  `ten/run/sheet10.py` `state()` CRC32 digests (`d2d01b1a` / `77fe66e6`) and `cut_on_card`
-  SHA-256 digests.
+  `ten/run/sheet10.py` `state()` CRC32 digests (`466401ed` for B200 dual-arch `sm_100`/`sm_103`
+  packs, historical single-arch `d2d01b1a`, and `77fe66e6` for B300-only `INK_SM=103` packs) and
+  `cut_on_card` SHA-256 digests.
 - Strictly additive modules and tests belong under [`draw_opt/`](ADDITIONS.md),
   [`multidepth/`](multidepth/multidepth_cut37.py), [`prefetch/`](prefetch/shared_ct_prefetch.py),
   [`ten/a100/`](ten/a100/README.md), [`ten/proof/`](ten/proof/PROOFS.md), and `tests/`.

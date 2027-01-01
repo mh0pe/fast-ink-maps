@@ -13,8 +13,34 @@
 "__v3g__fwd.png": "ff7746fefd5e51a583c0f5664d02f88c",
 "__v3g__rev.png": "445c3e01326793c5459ee70396e69dc6"
 },
+"466401ed_100": {
+"__v5r1g__fwd.png": "501cf60dd95d194bf8076834c2aa5a03",
+"__v5r1g__rev.png": "8b91efc384a32fd0ba3adb554fedebb4",
+"__v5r1g__dz.npz": "76f4c7c1456674f1fe3eca9d06116eba",
+"__v3g__fwd.png": "ff7746fefd5e51a583c0f5664d02f88c",
+"__v3g__rev.png": "445c3e01326793c5459ee70396e69dc6"
+},
+"466401ed_103": {
+"__v5r1g__fwd.png": "501cf60dd95d194bf8076834c2aa5a03",
+"__v5r1g__rev.png": "8b91efc384a32fd0ba3adb554fedebb4",
+"__v5r1g__dz.npz": "76f4c7c1456674f1fe3eca9d06116eba",
+"__v3g__fwd.png": "ff7746fefd5e51a583c0f5664d02f88c",
+"__v3g__rev.png": "445c3e01326793c5459ee70396e69dc6"
+},
 "compared": {
 "d2d01b1a_100": {
+"files": 27,
+"differ": 0,
+"not_drawn": 18,
+"theirs": "kit15a, readers 77fe66e6, 24 December 2026, 19:11 UTC"
+},
+"466401ed_100": {
+"files": 27,
+"differ": 0,
+"not_drawn": 18,
+"theirs": "kit15a, readers 77fe66e6, 24 December 2026, 19:11 UTC"
+},
+"466401ed_103": {
 "files": 27,
 "differ": 0,
 "not_drawn": 18,

@@ -157,8 +157,8 @@ python3 -m pytest -q tests
 Expected output:
 
 ```text
-..........................................                               [100%]
-42 passed in 11.40s
+...................................................                      [100%]
+51 passed in 11.40s
 ```
 
 *Coverage scope note:* The [coverage badge](assets/coverage.svg) (**99.2%**, gated at `>= 95%` in CI via [`.coveragerc`](.coveragerc)) measures the 12 portable host, queue-orchestration, Stage-2 screening, incremental-splice, RAM-budget, multi-depth, shard-prefetch, and chart Python modules (`draw_opt/`, `multidepth/`, `prefetch/`, `results/`, `ten/b200/{draw_queue,same100}.py`). Hardware-locked B200/B300 `tcgen05` CUDA wrappers in `ten/` are verified byte-for-byte on physical cards via `ten/b200/server.sh` (`27 of 27 files have the approved bytes`), while `cut_on_card/cut.cu` and `ten/base.h` are compiled and tested on a simulated NVIDIA B200 in CI (see [Simulated B200 CUDA Verification](#simulated-b200-cuda-verification-pantheonsim)).
@@ -178,7 +178,7 @@ ANSWER: 27 of 27 files have the approved bytes, 27 the approved numbers
 files with other numbers: []
 ```
 
-The B300 supplied the reference maps (`ten/b200/run/approved15.json`). To cross-compile for B300 offline without a GPU present, run `INK_SM=103 bash ten/b200/build100.sh /tmp/ink-build run` (the default offline target is `100` for B200). On hosts with fewer CPU cores, set `INK_BUILD_TIMEOUT=1800` to allow 30 minutes for kernel compilation.
+The B300 supplied the reference maps (`ten/b200/run/approved15.json`). To cross-compile offline without a GPU present, run `INK_SM=100 bash ten/b200/build100.sh /tmp/ink-build run` (the default offline target; state `466401ed`, historical single-arch `d2d01b1a`), which includes both `sm_100`/`sm_100a` and `sm_103`/`sm_103a` binaries and runs directly on both B200 and B300. Use `INK_SM=103` to build a B300-only pack (state `77fe66e6`). On hosts with fewer CPU cores, set `INK_BUILD_TIMEOUT=1800` to allow 30 minutes for kernel compilation.
 
 ### 3. Render your own traced sheets
 
@@ -295,7 +295,7 @@ On every pull request and push to `main`, [`.github/workflows/ci.yml`](.github/w
 
 ## Limits
 
-- **GPU requirements.** The primary `ten/b200/` pipeline requires compute capability `10.0` (B200) or `10.3` (B300) and more than 65 GB of free VRAM per active worker (or `8.0` via [`ten/a100/`](ten/a100/README.md) on A100). Each build loads compiled libraries specific to its target GPU architecture.
+- **GPU requirements.** The primary `ten/b200/` pipeline requires compute capability `10.0` (B200) or `10.3` (B300) and more than 65 GB of free VRAM per active worker (or `8.0` via [`ten/a100/`](ten/a100/README.md) on A100). B200 packs (`INK_SM=100`, state `466401ed`, historical single-arch `d2d01b1a`) include both `sm_100`/`sm_100a` and `sm_103`/`sm_103a` binaries and run directly on both B200 and B300; `INK_SM=103` (state `77fe66e6`) builds a B300-only pack.
 - **This folder is cut down from our working copy** to the files that this path needs. The source files of its readers have the same checksum as those timed above. The cut-down folder ran as a whole on a rented B200 on 28 December 2026, twice, the second time after the averaging step named above was taken out: all 27 files had the stored bytes both times. The timing above was driven by a test script, not by `maps100.py`.
 - **One scroll, one card, two runs** for the like-for-like test. The older program was timed at one depth and scaled to five.
 - **This is about time and cost only.** It doesn't show that the maps can be read better. No ink map is in this folder.
@@ -323,7 +323,7 @@ Companion upstream pull requests from this Vesuvius Challenge portfolio (not ben
 ## Contributing & Support
 
 - See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local test, `>= 95%` coverage, Docker, and simulated B200 CUDA verification workflows, or open issues and pull requests on [`mh0pe/fast-ink-maps`](https://github.com/mh0pe/fast-ink-maps/issues).
-- **Preserve locked baseline digests:** Do not modify baseline kernel or cutter sources (`ten/` baseline files, `cut_on_card/`, `fast_kit/`, `rewrite/`, `results/`, `DATA.md`, `NOTICE.md`, `LICENSE`) unless intentionally re-baselining `ten/run/sheet10.py` `state()` CRC32 digests (`d2d01b1a` / `77fe66e6`). Run `python3 -m pytest -q tests` locally before opening a pull request.
+- **Preserve locked baseline digests:** Do not modify baseline kernel or cutter sources (`ten/` baseline files, `cut_on_card/`, `fast_kit/`, `rewrite/`, `results/`, `DATA.md`, `NOTICE.md`, `LICENSE`) unless intentionally re-baselining `ten/run/sheet10.py` `state()` CRC32 digests (`466401ed` for B200 dual-arch `sm_100`/`sm_103` packs, historical single-arch `d2d01b1a`, and `77fe66e6` for B300-only `INK_SM=103` packs). Run `python3 -m pytest -q tests` locally before opening a pull request.
 - **Synthetic fixtures & open-data hygiene:** Use **synthetic fixtures only** in tests, issues, and pull requests. Never include unpublished papyrus readings, coordinates or crops from sealed or reserved scrolls (see [`DATA.md`](DATA.md)), downloaded CT volumes, or raw `CC BY-NC 4.0` ink maps or model weights.
 
 ## Credit, Citations & License

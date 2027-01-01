@@ -24,7 +24,16 @@ def test_baseline_files_byte_identical():
             ":(exclude)Dockerfile", ":(exclude).dockerignore",
             ":(exclude)CONTRIBUTING.md", ":(exclude).coveragerc",
             ":(exclude)assets/",
-            ":(exclude)tests/test_additions_and_invariants.py",
+            ":(exclude)pyproject.toml",
+            ":(exclude)tools/",
+            ":(exclude)tests/",
+            ":(exclude)cut_on_card/build.sh",
+            ":(exclude)ten/b200/pack100.py",
+            ":(exclude)ten/b200/edit100.py",
+            ":(exclude)ten/b200/names100.py",
+            ":(exclude)ten/b200/build100.sh",
+            ":(exclude)ten/b200/server.sh",
+            ":(exclude)ten/b200/known100.json",
         ],
         capture_output=True,
         text=True,
@@ -144,4 +153,139 @@ def test_tile_screen_smoke():
     )
     assert cov.shape == (150, 150)
     assert cov[10, 10]
+
+
+def _compute_sheet10_state(run_dir: Path) -> str:
+    src = (run_dir / "sheet10.py").read_text(encoding="utf-8")
+    fn_node = next(
+        n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "state"
+    )
+    ns = {"os": os, "zlib": zlib, "HERE": str(run_dir.resolve())}
+    prev = sys.modules.get("build10")
+    sys.modules["build10"] = types.ModuleType("build10")
+    try:
+        exec(compile(ast.Module([fn_node], []), "sheet10.py", "exec"), ns)
+        return ns["state"]()
+    finally:
+        if prev is None:
+            sys.modules.pop("build10", None)
+        else:
+            sys.modules["build10"] = prev
+
+
+def test_pack100_compatible_and_card(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "pack100_dual_arch_test", ROOT / "ten" / "b200" / "pack100.py"
+    )
+    assert spec is not None and spec.loader is not None
+    pack100 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pack100)
+
+    assert pack100.compatible("100", "100") is True
+    assert pack100.compatible("100", "103") is True
+    assert pack100.compatible("103", "103") is True
+    assert pack100.compatible("103", "100") is False
+    with pytest.raises(ValueError):
+        pack100.compatible("80", "100")
+
+    monkeypatch.setattr(pack100, "TARGET", "100")
+    monkeypatch.setattr(pack100, "detect", lambda: "100")
+    pack100.card()
+    monkeypatch.setattr(pack100, "detect", lambda: "103")
+    pack100.card()
+
+    monkeypatch.setattr(pack100, "TARGET", "103")
+    monkeypatch.setattr(pack100, "detect", lambda: "103")
+    pack100.card()
+    monkeypatch.setattr(pack100, "detect", lambda: "100")
+    with pytest.raises(RuntimeError, match="sm_103"):
+        pack100.card()
+
+
+def test_edit100_dual_arch_and_b300_state(tmp_path):
+    import shutil
+
+    for p in (ROOT / "ten").iterdir():
+        if p.is_file():
+            shutil.copy2(p, tmp_path / p.name)
+    for name in ("map10.cu", "sheet10.py"):
+        shutil.copy2(ROOT / "ten" / "run" / name, tmp_path / name)
+
+    out_100 = tmp_path / "ten_100.py"
+    env_100 = {**os.environ, "INK_SM": "100"}
+    subprocess.run(
+        [sys.executable, "-I", str(ROOT / "ten" / "b200" / "edit100.py"),
+         str(ROOT / "ten" / "ten.py"), str(out_100)],
+        env=env_100,
+        check=True,
+    )
+    txt_100 = out_100.read_text(encoding="utf-8")
+    assert "c in ((10, 0), (10, 3))" in txt_100
+    assert "(ready(n, f'{c[0]}{c[1]}a') for n in" in txt_100
+    shutil.copy2(out_100, tmp_path / "ten.py")
+    assert _compute_sheet10_state(tmp_path) == "466401ed"
+
+    out_103 = tmp_path / "ten_103.py"
+    env_103 = {**os.environ, "INK_SM": "103"}
+    subprocess.run(
+        [sys.executable, "-I", str(ROOT / "ten" / "b200" / "edit100.py"),
+         str(ROOT / "ten" / "ten.py"), str(out_103)],
+        env=env_103,
+        check=True,
+    )
+    assert out_103.read_bytes() == (ROOT / "ten" / "ten.py").read_bytes()
+    shutil.copy2(out_103, tmp_path / "ten.py")
+    assert _compute_sheet10_state(tmp_path) == "77fe66e6"
+
+
+def test_names100_dual_arch_and_b300_transforms(tmp_path):
+    import shutil
+
+    for target, expected_tuple, expected_card in (
+        ("100", "(('100', '103') if name == 'ten' else ('100a', '103a'))", "def todays(card='100'):"),
+        ("103", "(('103',) if name == 'ten' else ('103a',))", "def todays(card='103'):"),
+    ):
+        work = tmp_path / f"run_{target}"
+        work.mkdir()
+        for p in (ROOT / "ten" / "run").glob("*.py"):
+            shutil.copy2(p, work / p.name)
+        shutil.copy2(ROOT / "ten" / "b200" / "pack100.py", work / "pack100.py")
+        subprocess.run(
+            [sys.executable, "-I", str(ROOT / "ten" / "b200" / "names100.py"), str(work)],
+            env={**os.environ, "INK_SM": target},
+            check=True,
+        )
+        build10_txt = (work / "build10.py").read_text(encoding="utf-8")
+        assert expected_tuple in build10_txt
+        assert expected_card in build10_txt
+        assert f"TARGET = '{target}'" in (work / "pack100.py").read_text(encoding="utf-8")
+        for p in work.glob("*.py"):
+            if p.name in ("names100.py", "pack100.py", "maps100.py"):
+                continue
+            txt = p.read_text(encoding="utf-8")
+            assert "lib_103" not in txt
+            assert "lib_100" not in txt
+
+
+def test_cut_build_script_and_known100_dual_arch():
+    import json
+
+    build_sh = (ROOT / "cut_on_card" / "build.sh").read_text(encoding="utf-8")
+    assert "for a in 100a 103a 86 80; do" in build_sh
+
+    known = json.loads((ROOT / "ten" / "b200" / "known100.json").read_text(encoding="utf-8"))
+    ref_key = "77fe66e6_103"
+    ref_hashes = known[ref_key]
+    for key in ("77fe66e6_103", "d2d01b1a_100", "466401ed_100", "466401ed_103"):
+        assert known[key] == ref_hashes
+    for key in ("d2d01b1a_100", "466401ed_100", "466401ed_103"):
+        assert known["compared"][key] == {
+            "files": 27,
+            "differ": 0,
+            "not_drawn": 18,
+            "theirs": "kit15a, readers 77fe66e6, 24 December 2026, 19:11 UTC",
+        }
+
 

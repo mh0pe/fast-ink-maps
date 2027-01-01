@@ -21,6 +21,7 @@ case "$W/" in "$(git -C "$T" rev-parse --show-toplevel 2>/dev/null || echo /nowh
 python3 -I - <<'P'
 import ast, glob, os, re, shutil, subprocess, sys, zlib
 sm = os.environ['INK_SM']
+sms = ('100', '103') if sm == '100' else ('103',)
 H, T, RUN = (os.environ[k] for k in ('H', 'T', 'RUN')); NEW, LIB = ([os.path.join(os.environ['FROM'], d) for d in os.environ.get(k, '').split()] for k in ('NEW', 'LIB')); C, K = T + '/../cut_on_card', T + '/../fast_kit'; used = set(); J = []
 def pick(f, *D):
     a = [f'{d}/{f}' for d in NEW if os.path.exists(f'{d}/{f}')]; assert len(a) < 2, f'{f} lies in more than one folder of NEW: {a}'; used.update(a); a = a or [f'{d}/{f}' for d in D if os.path.exists(f'{d}/{f}')]; return a[0] if a else None
@@ -42,14 +43,19 @@ for e in sorted((g for d in NEW for g in glob.glob(d + '/edit_*.py')), key=os.pa
 follow([m + '.py' for m in modules('src/ten.py')], 'src', T); KITS = next(ast.literal_eval(n.value) for n in ast.parse(open('src/ten.py').read()).body if isinstance(n, ast.Assign) and n.targets[0].id == 'KITS')
 for name, F in KITS.items():
     for f in F: p = pick(f, T); assert p, f'{name}: there is no {f}'; shutil.copy(p, 'src/')
-    F = ['src/' + f for f in F]; closed(name, F); a = sm if name == 'ten' else sm + 'a'; J.append((f'{name}_{a}_{crc(*F):08x}.so', F[-1], a))
+    F = ['src/' + f for f in F]; closed(name, F)
+    for s in sms:
+        a = s if name == 'ten' else s + 'a'
+        J.append((f'{name}_{a}_{crc(*F):08x}.so', F[-1], a))
 if RUN == 'run':
     for f, D in [(f, T + '/run') for f in ('map10.cu',)]: shutil.copy(pick(f, D), 'kit/')
     for f in ('cut.cu', 'cut.h', 'cut_api.h', 'feed.cpp'): shutil.copy(f'{C}/{f}', 'kit/')          # the cutter's own files are not exchanged by NEW: cut100.sh takes them from the same place
     follow([f + '.py' for f in 'both10 sheet10 build10 cardcut both5 card_unpack v5_graphs2_t v5_last'.split()], 'kit', T + '/run', C, K); [shutil.copy(f'{H}/{f}', 'kit/') for f in ('pack100.py', 'maps100.py', 'no_compiler.sh')]
-    J += [(f'map10_{sm}_{crc("kit/map10.cu"):08x}.so', 'kit/map10.cu', sm)]; F = ['kit/cut.h', 'kit/cut_api.h', 'kit/cut.cu']; closed('cut', F); J.append((f'cut_{sm}_{crc(*F):08x}.so', F[-1], sm + 'a', '-fmad=false'))          # the cutter's library is named after the kind of card alone, as the B300's; its sums must not be drawn together
-    for m, w, more in (('v5_graphs2_t', f'norms_U_{sm}', ''), ('v5_last', f'v5last_U_{sm}_8', '-DSPREAD=8'), ('v5_last', f'v5last_U_{sm}_16', '-DSPREAD=16')):          # today's own small steps; U: the user's number, set when a run starts
-        cu = next(ast.literal_eval(n.value) for n in ast.parse(open(f'kit/{m}.py').read()).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'CU'); open(f'step/{m}.cu', 'w').write(cu); J.append((f'{w}_{zlib.crc32(cu.encode())}.so', f'step/{m}.cu', sm, more))
+    F = ['kit/cut.h', 'kit/cut_api.h', 'kit/cut.cu']; closed('cut', F)
+    for s in sms:
+        J += [(f'map10_{s}_{crc("kit/map10.cu"):08x}.so', 'kit/map10.cu', s), (f'cut_{s}_{crc(*F):08x}.so', F[-1], s + 'a', '-fmad=false')]          # the cutter's library is named after the kind of card alone, as the B300's; its sums must not be drawn together
+        for m, w, more in (('v5_graphs2_t', f'norms_U_{s}', ''), ('v5_last', f'v5last_U_{s}_8', '-DSPREAD=8'), ('v5_last', f'v5last_U_{s}_16', '-DSPREAD=16')):          # today's own small steps; U: the user's number, set when a run starts
+            cu = next(ast.literal_eval(n.value) for n in ast.parse(open(f'kit/{m}.py').read()).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'CU'); open(f'step/{m}.cu', 'w').write(cu); J.append((f'{w}_{zlib.crc32(cu.encode())}.so', f'step/{m}.cu', s, more))
 idle = [f for d in NEW for f in glob.glob(d + '/*') if f.endswith(('.py', '.cu', '.h', '.html', '.cpp')) and f not in used]; assert not idle, f'in NEW, but no part of the pack: {idle}'
 other = [f for f in used if not any(os.path.exists(f'{d}/{os.path.basename(f)}') and open(f'{d}/{os.path.basename(f)}', 'rb').read() == open(f, 'rb').read() for d in (T, T + '/run', C, K))]
 if NEW: print('from NEW, and not as in the repository:', ' '.join(sorted(map(os.path.basename, other))) or 'nothing')
@@ -76,21 +82,29 @@ H = os.environ['H']; SAME = os.environ.get('SAME') == '1'; SHEET, CUT = os.envir
 for j in (l.split() for l in open('wanted')):
     if j[1].startswith('step/'): shutil.copy('lib/' + j[0], 'run/today/')
     elif j[1].startswith('kit/'): shutil.copy('lib/' + j[0], 'run/' + j[0])
-f = next(n for n in ast.parse(open('run/sheet10.py').read()).body if isinstance(n, ast.FunctionDef) and n.name == 'state'); d = dict(os=os, zlib=zlib, HERE=os.path.abspath('run')); sys.modules['build10'] = types.ModuleType('build10'); exec(compile(ast.Module([f], []), 'sheet10.py', 'exec'), d); key = d['state']() + '_' + sm          # sheet10's own function
-s = json.load(open(H + '/known100.json')) if os.path.exists(H + '/known100.json') else {}; v = s.get(key)          # same100.py makes it: the known sheet's sums for each pack, and what the comparison with the approved maps said
+sms = ('100', '103') if sm == '100' else ('103',)
+f = next(n for n in ast.parse(open('run/sheet10.py').read()).body if isinstance(n, ast.FunctionDef) and n.name == 'state'); d = dict(os=os, zlib=zlib, HERE=os.path.abspath('run')); sys.modules['build10'] = types.ModuleType('build10'); exec(compile(ast.Module([f], []), 'sheet10.py', 'exec'), d); st = d['state'](); keys = [f'{st}_{s}' for s in sms]          # sheet10's own function
+s = json.load(open(H + '/known100.json')) if os.path.exists(H + '/known100.json') else {}          # same100.py makes it: the known sheet's sums for each pack, and what the comparison with the approved maps said
+maps = {}
 if SAME:
-    result = s.get('compared', {}).get(key, {})
-    is_reference = key == '77fe66e6_103'
-    compared = result.get('files', 0) >= 20 and result.get('differ') == 0
-    assert is_reference or compared, f'No matching approval for {key}. See same100.py.'
-    assert v and any('__v5r1g__' in t for t in v), f'No approved known-sheet hashes for {key}.'
+    for key in keys:
+        v = s.get(key)
+        result = s.get('compared', {}).get(key, {})
+        is_reference = key == '77fe66e6_103'
+        compared = result.get('files', 0) >= 20 and result.get('differ') == 0
+        assert is_reference or compared, f'No matching approval for {key}. See same100.py.'
+        assert v and any('__v5r1g__' in t for t in v), f'No approved known-sheet hashes for {key}.'
+        maps[key] = v
 else:
-    v = {g(t).replace('__v5r1g__', '__v5r1k__').replace('__v3g__', '__v3k__'): md5 for t, md5 in v.items()} if v else None
+    for key in keys:
+        v = s.get(key)
+        if v:
+            maps[key] = {g(t).replace('__v5r1g__', '__v5r1k__').replace('__v3g__', '__v3k__'): md5 for t, md5 in v.items()}
 with open('run/check10/maps.json', 'w') as f:
-    json.dump({key: v} if v else {}, f, indent=0)
+    json.dump(maps, f, indent=0)
 if SHEET: os.makedirs('run/check10/sheet'); [shutil.copy(f'{SHEET}/{a}.tif', 'run/check10/sheet/') for a in 'xyz']
 else: print('without the known sheet (no check10/ beside build100.sh, KNOWN not set): sheet10.py and maps100.py will refuse to run')
 [shutil.copy(f'{CUT}/{f}', 'run/') for f in ('feed.so', 'cut_cpu.so')]
-print('readers and card:', key, '| names of the B300:' if SAME else '| names of its own:', *(g(t) if SAME else t for t in ('__v5r1k__', '__v3k__')), '| known sheet:', 'stored' if v else 'not stored yet: the first run needs the word `store`'); print(len(glob.glob('run/**/*.so', recursive=True)), 'libraries,', len(glob.glob('run/*.py')), 'programs')
+print('readers and card:', ', '.join(keys), '| names of the B300:' if SAME else '| names of its own:', *(g(t) if SAME else t for t in ('__v5r1k__', '__v3k__')), '| known sheet:', 'stored' if len(maps) == len(keys) else 'not stored yet: the first run needs the word `store`'); print(len(glob.glob('run/**/*.so', recursive=True)), 'libraries,', len(glob.glob('run/*.py')), 'programs')
 P
 tar_ run run100.tgz; echo "built in $(( $(date +%s) - T0 )) s"

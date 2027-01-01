@@ -1,8 +1,10 @@
 # Additive Multi-Architecture, Prefetch, Screening, and Proof Modules
 
-All baseline files from `baseline-pre-refactor` remain **byte-for-byte unchanged** so that
-`ten/run/sheet10.py` `state()` CRC32 digests (`d2d01b1a` / `77fe66e6`), `ten/b200/build100.sh`
-checksums, and `cut_on_card` SHA-256 digests remain strictly locked by
+All baseline files from `baseline-pre-refactor` remain **byte-for-byte unchanged** except the
+documented dual-arch B200/B300 compatibility updates to `cut_on_card/build.sh` and `ten/b200/`,
+so that `ten/run/sheet10.py` `state()` CRC32 digests (`466401ed` for B200 packs carrying both
+`sm_100`/`sm_100a` and `sm_103`/`sm_103a`, historical single-arch `d2d01b1a`, and `77fe66e6` for
+B300-only `INK_SM=103` packs) and `cut_on_card` source SHA-256 digests remain strictly locked by
 [`tests/test_additions_and_invariants.py`](tests/test_additions_and_invariants.py).
 
 ## Additive Directories

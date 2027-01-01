@@ -6,6 +6,13 @@ todays_steps()         the three small steps that today's program (both5.py) wou
 import glob, hashlib, io, os, shutil, subprocess, sys, zipfile, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); B300 = dict(torch='2.16.0+cu132', cuda='13.2', convolutions=92801, driver='620.70.10')          # run/compared/2026-12-24_1911/draw.json: the maps drawn by the approved readers (state 77fe66e6)
 TARGET = '100'  # Replaced by names100.py in the generated pack.
+COMPATIBLE = {'100': ('100', '103'), '103': ('103',)}
+
+def compatible(target, found):
+    allowed = COMPATIBLE.get(target)
+    if allowed is None:
+        raise ValueError(f'Unknown pack target: {target!r}')
+    return found in allowed
 
 def detect():
     import torch
@@ -17,7 +24,7 @@ def detect():
 
 def card():
     found = detect()
-    if found != TARGET:
+    if not compatible(TARGET, found):
         raise RuntimeError(f'Pack built for sm_{TARGET}, current GPU is sm_{found}. Rebuild with server.sh on this GPU.')
 
 if __name__ == '__main__':

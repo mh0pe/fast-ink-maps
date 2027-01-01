@@ -14,11 +14,11 @@ if target == '103':
     sys.exit(0)
 if target != '100':
     sys.exit('Expected INK_SM=100 or 103')
-# ---- a B200 and nothing else: on another card the last digits would be that card's, under the B200's names
-sub("    if c == (10, 3):\n", """    assert c == (10, 0), f'this pack is for a B200 (kind 10.0); this card is a {torch.cuda.get_device_name()} (kind {c[0]}.{c[1]})'
-    if c == (10, 0):
+# ---- B200 packs include both sm_100 and sm_103 binaries and run on either card
+sub("    if c == (10, 3):\n", """    assert c in ((10, 0), (10, 3)), f'this pack is for a B200 or B300 (kind 10.0 or 10.3); this card is a {torch.cuda.get_device_name()} (kind {c[0]}.{c[1]})'
+    if c in ((10, 0), (10, 3)):
 """)
-sub("(ready(n, '103a') for n in", "(ready(n, '100a') for n in")
+sub("(ready(n, '103a') for n in", "(ready(n, f'{c[0]}{c[1]}a') for n in")
 # ---- a run never compiles: a library that isn't there means that a source was changed after the pack was built. Who wants to compile on the card's machine says so with NVCC
 sub("    if so is None:\n", "    if so is None:\n        assert os.path.basename(os.environ.get('NVCC', '')) == 'nvcc', f'{name} is not in this pack: a source was changed after it was built (build100.sh makes it; or set NVCC to an nvcc)'\n")
 open(sys.argv[2], 'w').write(c); print('ok', len(c))
