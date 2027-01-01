@@ -1,6 +1,6 @@
 # Ink maps of a scroll seven times faster, from traced sheets, on one card
 
-*Part of my **Vesuvius Challenge** open-source portfolio: [vesuvius-worklog](https://github.com/mh0pe/vesuvius-worklog) · [**fast-ink-maps**](https://github.com/mh0pe/fast-ink-maps) · [vesuvius-accelerators](https://github.com/mh0pe/vesuvius-accelerators) · [vesuvius-hunt-skill](https://github.com/mh0pe/vesuvius-hunt-skill) · [marks-between-scans](https://github.com/mh0pe/marks-between-scans) · [cut-and-rejoin](https://github.com/mh0pe/cut-and-rejoin) · [faster-herculex](https://github.com/mh0pe/faster-herculex) · [Research Preprints](https://github.com/mh0pe/vesuvius-worklog/tree/main/papers)*
+*Part of my **Vesuvius Challenge** open-source portfolio: [vesuvius-worklog](https://github.com/mh0pe/vesuvius-worklog) · [**fast-ink-maps**](https://github.com/mh0pe/fast-ink-maps) · [vesuvius-accelerators](https://github.com/mh0pe/vesuvius-accelerators) · [vesuvius-hunt-skill](https://github.com/mh0pe/vesuvius-hunt-skill) · [marks-between-scans](https://github.com/mh0pe/marks-between-scans) · [cut-and-rejoin](https://github.com/mh0pe/cut-and-rejoin) · [faster-herculex](https://github.com/mh0pe/faster-herculex) · [awesome-project-vesuvius](https://github.com/mh0pe/awesome-project-vesuvius) · [Research Preprints](https://github.com/mh0pe/vesuvius-worklog/tree/main/papers)*
 
 [![CI](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml/badge.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
 [![Coverage](assets/coverage.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
@@ -157,8 +157,8 @@ python3 -m pytest -q tests
 Expected output:
 
 ```text
-...................................................                      [100%]
-51 passed in 11.40s
+....................................................                     [100%]
+52 passed in 11.40s
 ```
 
 *Coverage scope note:* The [coverage badge](assets/coverage.svg) (**99.2%**, gated at `>= 95%` in CI via [`.coveragerc`](.coveragerc)) measures the 12 portable host, queue-orchestration, Stage-2 screening, incremental-splice, RAM-budget, multi-depth, shard-prefetch, and chart Python modules (`draw_opt/`, `multidepth/`, `prefetch/`, `results/`, `ten/b200/{draw_queue,same100}.py`). Hardware-locked B200/B300 `tcgen05` CUDA wrappers in `ten/` are verified byte-for-byte on physical cards via `ten/b200/server.sh` (`27 of 27 files have the approved bytes`), while `cut_on_card/cut.cu` and `ten/base.h` are compiled and tested on a simulated NVIDIA B200 in CI (see [Simulated B200 CUDA Verification](#simulated-b200-cuda-verification-pantheonsim)).

@@ -35,10 +35,21 @@ import socket
 import sys
 import threading
 import time
+import types
 import urllib.parse
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+
+_USING_VESUVIUS_CORE = False
+_upstream = None
+if os.environ.get("VESUVIUS_FORCE_STANDALONE") != "1":
+    try:  # pragma: no cover
+        from vesuvius_core import prefetch as _upstream
+    except ImportError:
+        _upstream = None
+    if _upstream is not None:  # pragma: no cover
+        _USING_VESUVIUS_CORE = True
 
 HOST = "vesuvius-challenge-open-data.s3.amazonaws.com"
 NONE_U64 = (1 << 64) - 1
@@ -1537,6 +1548,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         feed.close()
     return 0
+
+
+if _USING_VESUVIUS_CORE:  # pragma: no cover
+    _preserve = {"DEFAULT_FEED_SO_CANDIDATES", "DEFAULT_VCD_SO_CANDIDATES"}
+    _exports = getattr(_upstream, "__all__", None)
+    if _exports is None:
+        _exports = [n for n in dir(_upstream) if not n.startswith("_")]
+    for _name in _exports:
+        if _name in _preserve:
+            continue
+        _val = getattr(_upstream, _name)
+        if not isinstance(_val, types.ModuleType):
+            globals()[_name] = _val
+    for _name in ("_FdCache", "_ShardSegIndex", "_RawS3Feed"):
+        if hasattr(_upstream, _name):
+            globals()[_name] = getattr(_upstream, _name)
+    del _preserve, _exports
+    globals().pop("_name", None)
+    globals().pop("_val", None)
 
 
 if __name__ == "__main__":

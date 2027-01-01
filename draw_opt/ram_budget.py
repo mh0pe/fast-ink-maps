@@ -3,6 +3,10 @@
 
 Dependency-light (stdlib + optional numpy). Does NOT import torch or create a CUDA context
 during prediction or admission checks.
+
+Memory and worker co-scheduling fits were calibrated on NVIDIA B200 (179 GiB VRAM) and apply
+directly to NVIDIA B300 (>= 288 GiB HBM3e, with extra VRAM headroom). Smaller-VRAM GPUs
+require re-calibration before relying on these estimates.
 """
 from __future__ import annotations
 
@@ -15,7 +19,21 @@ import os
 import subprocess
 import tarfile
 import time
+import types
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+_USING_VESUVIUS_CORE = False
+_upstream = None
+if os.environ.get("VESUVIUS_FORCE_STANDALONE") != "1":
+    try:  # pragma: no cover
+        from fleet import ram_budget as _upstream
+    except ImportError:
+        try:  # pragma: no cover
+            from vesuvius_core.fleet import ram_budget as _upstream
+        except ImportError:
+            _upstream = None
+    if _upstream is not None:  # pragma: no cover
+        _USING_VESUVIUS_CORE = True
 
 GIB = float(1024 ** 3)
 # Share reservations only among cooperating jobs of the same user on this machine.
@@ -554,6 +572,19 @@ def main() -> int:
             args.pool_gb = 24.0
     print(json.dumps(predict_job(job, PROFILES[args.profile], explicit_gb=args.pool_gb), indent=2))
     return 0
+
+
+if _USING_VESUVIUS_CORE:  # pragma: no cover
+    _exports = getattr(_upstream, "__all__", None)
+    if _exports is None:
+        _exports = [n for n in dir(_upstream) if not n.startswith("_")]
+    for _name in _exports:
+        _val = getattr(_upstream, _name)
+        if not isinstance(_val, types.ModuleType):
+            globals()[_name] = _val
+    del _exports
+    globals().pop("_name", None)
+    globals().pop("_val", None)
 
 
 if __name__ == "__main__":

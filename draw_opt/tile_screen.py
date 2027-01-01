@@ -14,9 +14,24 @@ Key properties:
 """
 from __future__ import annotations
 
+import os
+import types
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+
+_USING_VESUVIUS_CORE = False
+_upstream = None
+if os.environ.get("VESUVIUS_FORCE_STANDALONE") != "1":
+    try:  # pragma: no cover
+        from fleet import tile_screen as _upstream
+    except ImportError:
+        try:  # pragma: no cover
+            from vesuvius_core.fleet import tile_screen as _upstream
+        except ImportError:
+            _upstream = None
+    if _upstream is not None:  # pragma: no cover
+        _USING_VESUVIUS_CORE = True
 
 TILE_SIZE = 384
 TILE_STRIDE = 192
@@ -221,3 +236,17 @@ def plan_tiles(
         "nonempty_grid": nonempty,
         "note": NEGATIVE_EVIDENCE_NOTE,
     }
+
+
+if _USING_VESUVIUS_CORE:  # pragma: no cover
+    _exports = getattr(_upstream, "__all__", None)
+    if _exports is None:
+        _exports = [n for n in dir(_upstream) if not n.startswith("_")]
+    for _name in _exports:
+        _val = getattr(_upstream, _name)
+        if not isinstance(_val, types.ModuleType):
+            globals()[_name] = _val
+    del _exports
+    globals().pop("_name", None)
+    globals().pop("_val", None)
+

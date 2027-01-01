@@ -27,6 +27,8 @@ def test_baseline_files_byte_identical():
             ":(exclude)pyproject.toml",
             ":(exclude)tools/",
             ":(exclude)tests/",
+            ":(exclude)draw_opt/",
+            ":(exclude)prefetch/",
             ":(exclude)cut_on_card/build.sh",
             ":(exclude)ten/b200/pack100.py",
             ":(exclude)ten/b200/edit100.py",
@@ -287,5 +289,141 @@ def test_cut_build_script_and_known100_dual_arch():
             "not_drawn": 18,
             "theirs": "kit15a, readers 77fe66e6, 24 December 2026, 19:11 UTC",
         }
+
+
+def test_vesuvius_core_delegation_and_standalone_modes(monkeypatch):
+    import importlib
+
+    sys.path.insert(0, str(ROOT / "draw_opt"))
+    sys.path.insert(0, str(ROOT / "prefetch"))
+    import ram_budget as rb
+    import shared_ct_prefetch as scp
+    import tile_screen as ts
+
+    assert "NVIDIA B200 (179 GiB VRAM)" in (rb.__doc__ or "")
+    assert "NVIDIA B300 (>= 288 GiB HBM3e" in (rb.__doc__ or "")
+
+    saved_ts_plan = ts.plan_tiles
+    saved_rb_predict = rb.predict_job
+    saved_rb_main = rb.main
+    saved_scp_feed = scp.DEFAULT_FEED_SO_CANDIDATES
+    saved_scp_vcd = scp.DEFAULT_VCD_SO_CANDIDATES
+    saved_scp_fdcache = scp._FdCache
+    saved_scp_vol_id = scp.vol_cache_id
+
+    sentinel_ts = object()
+    sentinel_rb_predict = object()
+    sentinel_rb_main = lambda: 42
+    sentinel_scp_vol_id = lambda p: f"delegated:{p}"
+
+    fake_fleet_pkg = types.ModuleType("fleet")
+    fake_fleet_ts = types.ModuleType("fleet.tile_screen")
+    fake_fleet_ts.plan_tiles = sentinel_ts
+    fake_fleet_ts._private_ignored = "nope"
+    fake_fleet_ts.os = os
+    fake_fleet_rb = types.ModuleType("fleet.ram_budget")
+    fake_fleet_rb.predict_job = sentinel_rb_predict
+    fake_fleet_rb.main = sentinel_rb_main
+    fake_fleet_pkg.tile_screen = fake_fleet_ts
+    fake_fleet_pkg.ram_budget = fake_fleet_rb
+
+    fake_core_pkg = types.ModuleType("vesuvius_core")
+    fake_core_fleet_pkg = types.ModuleType("vesuvius_core.fleet")
+    fake_core_fleet_ts = types.ModuleType("vesuvius_core.fleet.tile_screen")
+    fake_core_fleet_ts.plan_tiles = sentinel_ts
+    fake_core_fleet_pkg.tile_screen = fake_core_fleet_ts
+    fake_core_prefetch = types.ModuleType("vesuvius_core.prefetch")
+    fake_core_prefetch.DEFAULT_FEED_SO_CANDIDATES = ("/bad/feed.so",)
+    fake_core_prefetch.DEFAULT_VCD_SO_CANDIDATES = ("/bad/vcd.so",)
+    fake_core_prefetch.vol_cache_id = sentinel_scp_vol_id
+    fake_core_pkg.fleet = fake_core_fleet_pkg
+    fake_core_pkg.prefetch = fake_core_prefetch
+
+    saved_mods = {
+        k: sys.modules.get(k)
+        for k in (
+            "fleet",
+            "fleet.tile_screen",
+            "fleet.ram_budget",
+            "vesuvius_core",
+            "vesuvius_core.fleet",
+            "vesuvius_core.fleet.tile_screen",
+            "vesuvius_core.prefetch",
+        )
+    }
+
+    try:
+        # 1) Missing upstream -> standalone mode
+        for k in saved_mods:
+            sys.modules.pop(k, None)
+        monkeypatch.delenv("VESUVIUS_FORCE_STANDALONE", raising=False)
+        for mod in (ts, rb, scp):
+            importlib.reload(mod)
+            assert mod._USING_VESUVIUS_CORE is False
+            assert mod._upstream is None
+
+        # 2) Upstream present -> delegated mode for all three modules
+        sys.modules["fleet"] = fake_fleet_pkg
+        sys.modules["fleet.tile_screen"] = fake_fleet_ts
+        sys.modules["fleet.ram_budget"] = fake_fleet_rb
+        sys.modules["vesuvius_core"] = fake_core_pkg
+        sys.modules["vesuvius_core.fleet"] = fake_core_fleet_pkg
+        sys.modules["vesuvius_core.fleet.tile_screen"] = fake_core_fleet_ts
+        sys.modules["vesuvius_core.prefetch"] = fake_core_prefetch
+
+        importlib.reload(ts)
+        assert ts._USING_VESUVIUS_CORE is True
+        assert ts.plan_tiles is sentinel_ts
+        assert not hasattr(ts, "_private_ignored")
+
+        importlib.reload(rb)
+        assert rb._USING_VESUVIUS_CORE is True
+        assert rb.predict_job is sentinel_rb_predict
+        assert rb.main is sentinel_rb_main
+
+        importlib.reload(scp)
+        assert scp._USING_VESUVIUS_CORE is True
+        assert scp.vol_cache_id is sentinel_scp_vol_id
+        assert scp.DEFAULT_FEED_SO_CANDIDATES == saved_scp_feed
+        assert scp.DEFAULT_VCD_SO_CANDIDATES == saved_scp_vcd
+        assert scp._FdCache is not None
+
+        # 3) Fallback path: vesuvius_core.fleet.tile_screen when top-level fleet is absent
+        sys.modules.pop("fleet", None)
+        sys.modules.pop("fleet.tile_screen", None)
+        sys.modules.pop("fleet.ram_budget", None)
+        importlib.reload(ts)
+        assert ts._USING_VESUVIUS_CORE is True
+        assert ts.plan_tiles is sentinel_ts
+
+        # 4) VESUVIUS_FORCE_STANDALONE=1 overrides even when upstream is importable
+        sys.modules["fleet"] = fake_fleet_pkg
+        sys.modules["fleet.tile_screen"] = fake_fleet_ts
+        sys.modules["fleet.ram_budget"] = fake_fleet_rb
+        monkeypatch.setenv("VESUVIUS_FORCE_STANDALONE", "1")
+        for mod in (ts, rb, scp):
+            importlib.reload(mod)
+            assert mod._USING_VESUVIUS_CORE is False
+            assert mod._upstream is None
+    finally:
+        for k, v in saved_mods.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+        monkeypatch.setenv("VESUVIUS_FORCE_STANDALONE", "1")
+        importlib.reload(ts)
+        importlib.reload(rb)
+        importlib.reload(scp)
+
+    assert ts.plan_tiles is not sentinel_ts
+    assert callable(ts.plan_tiles) and ts.plan_tiles.__module__ == saved_ts_plan.__module__
+    assert callable(rb.predict_job) and rb.predict_job.__module__ == saved_rb_predict.__module__
+    assert callable(rb.main) and rb.main.__module__ == saved_rb_main.__module__
+    assert scp.DEFAULT_FEED_SO_CANDIDATES == saved_scp_feed
+    assert scp.DEFAULT_VCD_SO_CANDIDATES == saved_scp_vcd
+    assert scp._FdCache.__name__ == saved_scp_fdcache.__name__
+    assert scp.vol_cache_id("a/b") == saved_scp_vol_id("a/b")
+
 
 
