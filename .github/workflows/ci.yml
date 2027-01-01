@@ -126,8 +126,8 @@ jobs:
           assert r_lines[0] == "# Ink maps of a scroll seven times faster, from traced sheets, on one card", (
               f"Unexpected README line 1: {r_lines[0]!r}"
           )
-          assert r_lines[2] == "*Part of my [Vesuvius Challenge work log](https://github.com/mh0pe/vesuvius-worklog).*", (
-              f"Unexpected README line 3: {r_lines[2]!r}"
+          assert len(r_lines) >= 3 and "https://github.com/mh0pe/vesuvius-worklog" in r_lines[2], (
+              f"Unexpected README line 3: {r_lines[2] if len(r_lines) >= 3 else None!r}"
           )
           assert not r_unclosed, "Unclosed fenced code block in README.md"
           assert not r_untagged, f"Untagged fenced code blocks in README.md at lines: {r_untagged}"

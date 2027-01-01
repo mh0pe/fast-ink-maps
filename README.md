@@ -1,21 +1,24 @@
 # Ink maps of a scroll seven times faster, from traced sheets, on one card
 
-*Part of my [Vesuvius Challenge work log](https://github.com/mh0pe/vesuvius-worklog).*
-
-*Companion research preprint: [Paper 13 — Numerical reproducibility of papyrus ink maps across arithmetic formats, tile grids and accelerators](https://github.com/mh0pe/vesuvius-worklog/blob/main/papers/13-numerical-reproducibility-of-papyrus-ink-maps.md).*
+*Part of my **Vesuvius Challenge** open-source portfolio: [vesuvius-worklog](https://github.com/mh0pe/vesuvius-worklog) · [**fast-ink-maps**](https://github.com/mh0pe/fast-ink-maps) · [vesuvius-accelerators](https://github.com/mh0pe/vesuvius-accelerators) · [vesuvius-hunt-skill](https://github.com/mh0pe/vesuvius-hunt-skill) · [marks-between-scans](https://github.com/mh0pe/marks-between-scans) · [cut-and-rejoin](https://github.com/mh0pe/cut-and-rejoin) · [Research Preprints](https://github.com/mh0pe/vesuvius-worklog/tree/main/papers)*
 
 [![CI](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml/badge.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
 [![Coverage](assets/coverage.svg)](https://github.com/mh0pe/fast-ink-maps/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](https://www.python.org/)
 [![CUDA: B200 | B300 | A100](https://img.shields.io/badge/CUDA-B200%20%7C%20B300%20%7C%20A100-76B900.svg)](#prerequisites)
+[![PantheonSim: B200 CUDA CI](https://img.shields.io/badge/PantheonSim-B200%20CUDA%20CI-76B900.svg)](#simulated-b200-cuda-verification-pantheonsim)
+
+> **Companion research preprints:** [Paper 13 — Numerical reproducibility of papyrus ink maps](https://github.com/mh0pe/vesuvius-worklog/blob/main/papers/13-numerical-reproducibility-of-papyrus-ink-maps.md) · [Paper 20 — TPU transposed-convolution precision loss](https://github.com/mh0pe/vesuvius-worklog/blob/main/papers/20-tpu-transposed-convolution-precision-loss.md) · [Paper 22 — Formal equivalence and bit-exact acceleration](https://github.com/mh0pe/vesuvius-worklog/blob/main/papers/22-formal-equivalence-and-exact-acceleration-in-virtual-unrolling.md) · [Paper 00 — Reassessment of 1,109 methods set aside](https://github.com/mh0pe/vesuvius-worklog/blob/main/papers/00-reassessment-of-methods-set-aside.md)
 
 To look for ink in a carbonized Herculaneum papyrus scroll, traced 3D sheet surfaces (`tifxyz` coordinate meshes storing `(X, Y, Z)` positions on an 8-voxel grid) are sliced out of 3D X-ray micro-CT scroll volumes (`OME-Zarr` pyramids and `vc-delta3d`-compressed `.vcd3d.zarr` block archives) and evaluated with 3D ink-detection neural networks, usually across several surface-normal depth offsets. With the two public ink readers this is slow. Make the readers faster, and the GPU waits for the CT scan download instead.
 
-The host streams and unpacks only the touched CT blocks. The GPU cuts the 3D surface slabs directly on the card and draws both front and back sides of each sheet with **Reader V5** ([`DomRusso2/reader-v5`](https://github.com/DomRusso2/reader-v5)) and **Reader V3** ([`ScrollPrize/villa`](https://github.com/ScrollPrize/villa)). The primary build targets NVIDIA Blackwell **B200 (`sm_100`) and B300 (`sm_103`)** CUDA compute capabilities, with an additive Ampere **A100 (`sm_80`)** kernel suite in [`ten/a100/README.md`](ten/a100/README.md). On one B200 it draws 36 sheets of PHerc. 1545 at five depths in 255 and 236 seconds, for $1.74 and $1.62 of card time per 1,000 cm². The older program ran the released readers together and reproduced their maps exactly. We timed it at one depth and multiplied by five for the comparison below.
+The host streams and unpacks only the touched CT blocks. The GPU cuts the 3D surface slabs directly on the card and draws both front and back sides of each sheet with **Reader V5** ([`DomRusso2/reader-v5`](https://github.com/DomRusso2/reader-v5)) and **Reader V3** ([`ScrollPrize/villa`](https://github.com/ScrollPrize/villa)). The primary build targets NVIDIA Blackwell **B200 (`sm_100`) and B300 (`sm_103`)** CUDA compute capabilities, with an additive Ampere **A100 (`sm_80`)** kernel suite in [`ten/a100/README.md`](ten/a100/README.md). On one B200 it draws 36 sheets of PHerc. 1545 at five depths in **255 and 236 seconds**, for **$1.74 and $1.62** of card time per 1,000 cm². The older program ran the released readers together and reproduced their maps exactly. We timed it at one depth and multiplied by five for the comparison below.
 
 ## Table of Contents
 
+- [Pipeline Architecture](#pipeline-architecture)
+- [Matched Five-Depth Benchmark](#matched-five-depth-benchmark)
 - [Are the maps the same?](#are-the-maps-the-same)
 - [What made it faster](#what-made-it-faster)
 - [What the whole workflow cost](#what-the-whole-workflow-cost)
@@ -26,23 +29,56 @@ The host streams and unpacks only the touched CT blocks. The GPU cuts the 3D sur
   - [3. Render your own traced sheets](#3-render-your-own-traced-sheets)
   - [4. Drawing independent jobs on one GPU](#4-drawing-independent-jobs-on-one-gpu)
   - [5. Custom network steps, Ampere A100, additive modules, and proofs](#5-custom-network-steps-ampere-a100-additive-modules-and-proofs)
+- [Formal Verification (Lean 4 Proofs)](#formal-verification-lean-4-proofs)
 - [Docker](#docker)
 - [Simulated B200 CUDA Verification (PantheonSim)](#simulated-b200-cuda-verification-pantheonsim)
 - [Limits](#limits)
   - [When not to use this](#when-not-to-use-this)
+- [Related Upstream Pull Requests](#related-upstream-pull-requests)
 - [Contributing & Support](#contributing--support)
-- [Credit and license](#credit-and-license)
+- [Credit, Citations & License](#credit-citations--license)
 - [How it was made](#how-it-was-made)
+
+## Pipeline Architecture
+
+```mermaid
+flowchart LR
+    subgraph Host["Host Preparation"]
+        Sheets["Traced Sheets (tifxyz meshes, 8-voxel grid)"]
+        Manifest["Grouped 5-Depth Manifest (shifts -8, -4, 0, +4, +8)"]
+        Fetch["Grouped .vcd3d.zarr Fetch (touched blocks once, 11.7 GB)"]
+        Sheets --> Manifest --> Fetch
+    end
+
+    subgraph Card["On-Card Execution (Single GPU)"]
+        Cut["On-Card Slab Cut (cut_on_card/cut.cu, zero layer files)"]
+        Infer["Dual-Face Reader V5 + V3 (ten/ sm_100, sm_103, sm_80; integer sums)"]
+        Cut --> Infer
+    end
+
+    subgraph Gate["Verification & Output"]
+        Check["Known-Sheet Check (PHerc. 841, 27 of 27 files)"]
+        Out["Published Maps & prof/ (d+*/, v3/d+*/, prof/*.json)"]
+        Quarantine["Quarantined Run (discarded or .partial)"]
+        Check -->|"exact byte match"| Out
+        Check -->|"mismatch or error"| Quarantine
+    end
+
+    Fetch --> Cut
+    Infer --> Check
+```
+
+## Matched Five-Depth Benchmark
 
 ![Five depths on a B200 across all seven matched 36-sheet runs, from the 1,825 s projected baseline down to 255 s / 236 s grouped from S3 and 264 s / 234 s from pre-staged disk.](results/five-depths.png)
 
 | One B200, 152.6 cm² of papyrus in the windows drawn, five depths, both readers, both sides | Start to last map | Times faster | Live S3 download | Card time for 1,000 cm² |
 |---|---:|---:|---:|---:|
-| An older program: the released readers joined into one | 1,825 s (one depth timed, 365 s, times five) | 1 | 48.7 GB (9.7, times five) | $12.49 |
-| This program, five separate starts (one per depth) | 319 s | 5.7 | 48.6 GB | $2.18 |
-| This program, each depth by itself (one start) | 308 s | 5.9 | 48.4 GB | $2.11 |
-| **This program, a sheet's depths together (run 1 and run 2)** | **255 s and 236 s** | **7.2 and 7.7** | **11.7 GB** | **$1.74 and $1.62** |
-| Pre-staged shared disk + 37-layer five-depth cut (historical¹) | 264 s and 234 s | 6.9 and 7.8 | 0.0 GB live (7.7 GB disk) | $1.81 and $1.60 |
+| An older program: the released readers joined into one | 1,825 s (one depth timed, 365 s, times five) | 1× | 48.7 GB (9.7, times five) | $12.49 |
+| This program, five separate starts (one per depth) | 319 s | 5.7× | 48.6 GB | $2.18 |
+| This program, each depth by itself (one start) | 308 s | 5.9× | 48.4 GB | $2.11 |
+| **This program, a sheet's depths together (run 1 and run 2)** | **255 s and 236 s** | **7.2× and 7.7×** | **11.7 GB** | **$1.74 and $1.62** |
+| Pre-staged shared disk + 37-layer five-depth cut (historical¹) | 264 s and 234 s | 6.9× and 7.8× | 0.0 GB live (7.7 GB disk) | $1.81 and $1.60 |
 
 Timed on 27 December 2026 at $3.76 an hour for a B200 on spot. A test script drove the same readers and cutter across every row; all six new-program runs produced byte-identical outputs across all 1,480 files. Counting the older program's ~17 s startup once instead of five times gives **6.9× and 7.4×** for the grouped-depths S3 runs (**7.5×** for run 2 from pre-staged disk). ¹ The shared-disk prefetch daemon and 37-layer cutter are historical production components outside the baseline B200 standalone runner; additive ports live in [`ADDITIONS.md`](ADDITIONS.md).
 
@@ -61,10 +97,13 @@ The figures use the [run timings and downloads](results/speed.csv), [card and wo
 
 ## What made it faster
 
-1. **The two readers, step by step for Blackwell (`ten/`):** **3.46 ms** on a B300 (V5 3.00 ms + V3 0.457 ms, **8.2×** faster than 28.4 ms; 3.55 ms in 2-line replay) and **3.76 ms** on a B200 (**9.3×** faster than 35.0 ms) for a pair of image squares, front and back, when neither has a scan to fetch. Tensor-core matrix steps (`tcgen05`) run on `sm_100` (B200) and `sm_103` (B300) only; layers are fused so intermediates stay on chip. Separate builds for Ampere A100 40GB ([`ten/a100/README.md`](ten/a100/README.md), `sm_80`: 16.1 ms, 4.6×) and RTX PRO 6000 (`sm_120`: 18.82 ms split-FP16, V5 alone 5.15× slower than B200) are summarized in [`results/readers_alone.csv`](results/readers_alone.csv).
-2. **Cutting on the card (`cut_on_card/`):** the host unpacks the scan's blocks while the GPU cuts layers and draws, with no layer files written. On a B300 across 117 windows (210 cm²), cutting dropped from **319 MB and 4.3 CPU-s/cm²** to **10.2–15 MB and 0.16–0.24 CPU-s/cm²** (6.5 s total = **32.3 cm²/s**, 0.55–0.60 ms/cm² GPU), with **70/70** drawn files byte-identical.
-3. **Averages as whole numbers (`ten/base.h`):** each channel average and spread uses fixed-scale integer sums so additions give the same result in any order, can be spread across the GPU and fused with the preceding multiply, and stay independent of batch slot.
-4. **A sheet's depths together, neighbors one after the other (`ten/b200/maps100.py`):** on the full 403-sheet PHerc. 1545 scroll at five depths, block downloads drop from **619.3 GB** (separate depths) → **144.3 GB** (4.3× less, grouped depths) → **69.5 GB** (8.9× less, neighbor sheet order + five-depth cut) → **49.5 GB** (12.5× less, shared disk once).
+| Optimization | Component | Measured Effect & Mechanism |
+|---|---|---|
+| **Blackwell tensor-core readers (`tcgen05`)** | `ten/` (`sm_100` B200, `sm_103` B300) | **3.46 ms** on B300 (V5 3.00 ms + V3 0.457 ms, **8.2×** vs 28.4 ms; 3.55 ms in 2-line replay) and **3.76 ms** on B200 (**9.3×** vs 35.0 ms) per front/back square pair with no scan fetch. `tcgen05` runs on `sm_100`/`sm_103` only; layers are fused so intermediates stay on chip. |
+| **Ampere / workstation variants** | [`ten/a100/`](ten/a100/README.md) (`sm_80`), [`results/readers_alone.csv`](results/readers_alone.csv) | Separate builds outside the primary Blackwell kernels — A100 40GB (`sm_80`): **16.1 ms** (**4.6×**); RTX PRO 6000 (`sm_120`): **18.82 ms** split-FP16 (V5 alone 5.15× slower than B200). |
+| **On-card 3D surface cutting** | [`cut_on_card/`](cut_on_card/cut.cu) | Host unpacks scan blocks while the GPU cuts layers and draws, with no layer files written. On B300 across 117 windows (210 cm²): **319 MB and 4.3 CPU-s/cm²** → **10.2–15 MB and 0.16–0.24 CPU-s/cm²** (6.5 s total = **32.3 cm²/s**, 0.55–0.60 ms/cm² GPU), **70/70** drawn files byte-identical. |
+| **Fixed-scale integer reductions** | [`ten/base.h`](ten/base.h) | Each channel average and spread uses fixed-scale integer sums so additions are order-independent, can be spread across the GPU, fuse with the preceding multiply, and stay independent of batch slot. |
+| **Grouped depths & neighbor ordering** | [`ten/b200/maps100.py`](ten/b200/maps100.py) | Full 403-sheet PHerc. 1545 (5 depths): **619.3 GB** (separate depths) → **144.3 GB** (**4.3×** less, grouped depths) → **69.5 GB** (**8.9×** less, neighbor sheet order + 5-depth cut) → **49.5 GB** (**12.5×** less, shared disk once). |
 
 ## What the whole workflow cost
 
@@ -208,7 +247,23 @@ Always pass a fresh destination directory. Job 1 publishes to `new-maps/0001`, j
   `same100.py` accepts both `_100` (B200) and `_103` (B300) reader pack suffixes when checking map parity.
 - **Ampere (`sm_80` / NVIDIA A100):** see [`ten/a100/README.md`](ten/a100/README.md) for the dedicated 108-SM Ampere kernel suite (`build80.sh`, `maps80.py`, **16.1 ms** per front/back square pair at batch 32, **4.6×** speedup).
 - **Additive multi-depth, prefetch, and Stage-2 screening helpers:** see [`ADDITIONS.md`](ADDITIONS.md) for runnable documentation and CPU examples covering [`multidepth/multidepth_cut37.py`](multidepth/multidepth_cut37.py) (fused 37-slice five-depth cutter), [`prefetch/shared_ct_prefetch.py`](prefetch/shared_ct_prefetch.py) (multi-node `.vcd3d.zarr` shard prefetcher and local-first `SharedDiskFeed`), and [`draw_opt/tile_screen.py`](draw_opt/tile_screen.py) (Stage-2 coarse-to-fine tile screening planner).
-- **Formal Lean 4 proofs:** see [`ten/proof/PROOFS.md`](ten/proof/PROOFS.md) for Lean 4.37.1 machine-checked exact-arithmetic equivalence, overflow-bound, and producer/consumer barrier deadlock-freedom theorems (`Second.lean`, `Third.lean`, `Fourth.lean`, `Fifth.lean`, `Rewrite.lean`) plus planted-bug negative controls (`Wrong*.lean`) and [`proof/CountStats.lean`](proof/CountStats.lean).
+- **Formal Lean 4 proofs:** see [Formal Verification (Lean 4 Proofs)](#formal-verification-lean-4-proofs) below and [`ten/proof/PROOFS.md`](ten/proof/PROOFS.md).
+
+## Formal Verification (Lean 4 Proofs)
+
+Machine-checked in **Lean 4.37.1** (and TurboLean; zero `sorry`, zero `native_decide`, standard Lean axioms only: `propext`, `Classical.choice`, `Quot.sound`). Full statement-by-statement notes live in [`ten/proof/PROOFS.md`](ten/proof/PROOFS.md).
+
+| File | Statements | What is proven |
+|---|---:|---|
+| [`ten/proof/lean/Second.lean`](ten/proof/lean/Second.lean) | 202 | Exact convolution equivalence, neighbor indexing, 96-bit carry-safe sums, order-independent integer averages, `near16` rounding, and barrier deadlock freedom (`Flow`, `Start`, `Alone`) |
+| [`ten/proof/lean/Third.lean`](ten/proof/lean/Third.lean) | 84 | Current planar-net start (`two` and `alone` in `start.cu`), window disjointness, overlap waits, parity checks, and ring-buffer safety |
+| [`ten/proof/lean/Fourth.lean`](ten/proof/lean/Fourth.lean) | 27 | A100 wide 3D step (`flown` in [`ten/a100/flow80.cu`](ten/a100/flow80.cu)): row reuse (18 vs 36 loads), copy-before-barrier race theorem (`copies_there` vs `copies_late`), and truncation error bound (`81*M/2^23`) |
+| [`ten/proof/lean/Fifth.lean`](ten/proof/lean/Fifth.lean) | 10 | Fused planar upsample-plus-3×3 step (`climb` in [`ten/a100/climb80.cu`](ten/a100/climb80.cu)): exact algebraic equivalence and multiply-count reduction (17 C vs 20 C; 14 C vs 19.25 C) |
+| [`ten/proof/lean/Rewrite.lean`](ten/proof/lean/Rewrite.lean) | 43 | Core first-writing theorems still applying to the second writing: overflow bounds, exact spread identity (`N*sum(q^2) - sum(q)^2`), softmax shift, blending, and empty-region counting |
+| `ten/proof/lean/Wrong*.lean` | — | Planted-bug negative controls ([`Wrong.lean`](ten/proof/lean/Wrong.lean), [`Wrong4.lean`](ten/proof/lean/Wrong4.lean), [`Wrong5.lean`](ten/proof/lean/Wrong5.lean)) rejected by Lean and TurboLean |
+| [`proof/CountStats.lean`](proof/CountStats.lean) | — | Exact 256-bin `uint8` histogram percentile equivalence to sorting |
+
+**Exact-arithmetic caveat:** All theorems above hold in exact arithmetic (integers or abstract ring values). Floating-point rounding effects and hardware instruction semantics are measured empirically rather than formally proven.
 
 ## Docker
 
@@ -248,17 +303,34 @@ On every pull request and push to `main`, [`.github/workflows/ci.yml`](.github/w
 - **3D Ink Detection Prize model training where Reader V5 `CC BY-NC 4.0` outputs are restricted:** Reader V5 weights are distributed under `CC BY-NC 4.0`, and the model author restricts using Reader V5 output maps directly as training data for the Vesuvius Challenge 3D Ink Detection Prize (see [`NOTICE.md`](NOTICE.md)).
 - **Experiments requiring byte-exact reproduction of stock `BF16` Reader V5 numerics:** the rewritten `ten/` kernels evaluate in `FP16` with `FP32` / fixed-scale integer reductions, which is 18× to 35× closer to true `FP32` than stock `BF16` Reader V5 (`0.0000183` vs `0.00064` MAE) but differs by 1/254 in 8.5% of pixels. Use [`fast_kit/both5.py`](fast_kit/both5.py) or stock `DomRusso2/reader-v5` when exact `BF16` parity is required.
 
+## Related Upstream Pull Requests
+
+Companion upstream pull requests from this Vesuvius Challenge portfolio (not benchmarked in the matched timing table above):
+
+| Upstream PR | Scope |
+|---|---|
+| [`ScrollPrize/villa#3246`](https://github.com/ScrollPrize/villa/pull/3246) | Chunk-grouped Zarr intensity sampling and exact `uint8` histogram statistics |
+| [`ScrollPrize/villa#3249`](https://github.com/ScrollPrize/villa/pull/3249) | Load WSM checkpoints with `weights_only=True` and `mmap=True` (`3.68×` lower peak RAM) |
+| [`ScrollPrize/villa#3250`](https://github.com/ScrollPrize/villa/pull/3250) | WSM residue-aware Goldstein phase unwrapping and winding/UV geometry QA |
+| [`DomRusso2/reader-v5#4`](https://github.com/DomRusso2/reader-v5/pull/4) | Exact 256-bin `uint8` histogram / `cv2.LUT` normalization for Reader V5 (backed by [Paper 13](https://github.com/mh0pe/vesuvius-worklog/blob/main/papers/13-numerical-reproducibility-of-papyrus-ink-maps.md)) |
+| [`pytorch/xla#9779`](https://github.com/pytorch/xla/pull/9779) | Propagate `mat_mul_precision()` to transposed and backward convolutions |
+
 ## Contributing & Support
 
 - See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local test, `>= 95%` coverage, Docker, and simulated B200 CUDA verification workflows, or open issues and pull requests on [`mh0pe/fast-ink-maps`](https://github.com/mh0pe/fast-ink-maps/issues).
 - **Preserve locked baseline digests:** Do not modify baseline kernel or cutter sources (`ten/` baseline files, `cut_on_card/`, `fast_kit/`, `rewrite/`, `results/`, `DATA.md`, `NOTICE.md`, `LICENSE`) unless intentionally re-baselining `ten/run/sheet10.py` `state()` CRC32 digests (`d2d01b1a` / `77fe66e6`). Run `python3 -m pytest -q tests` locally before opening a pull request.
-- **Synthetic fixtures & open-data hygiene:** Use **synthetic fixtures only** in tests, issues, and pull requests. Never include unpublished papyrus readings, coordinates or crops from `PHerc. Paris 4` or `PHerc. 1447`, downloaded CT volumes, or raw `CC BY-NC 4.0` ink maps or model weights.
+- **Synthetic fixtures & open-data hygiene:** Use **synthetic fixtures only** in tests, issues, and pull requests. Never include unpublished papyrus readings, coordinates or crops from sealed or reserved scrolls (see [`DATA.md`](DATA.md)), downloaded CT volumes, or raw `CC BY-NC 4.0` ink maps or model weights.
 
-## Credit and license
+## Credit, Citations & License
 
-The code of our own is under the MIT license ([`LICENSE`](LICENSE)). The readers are by Domenico Russo and the Vesuvius Challenge, the scan format by the makers of vc-delta3d, all MIT. Some averages follow PyTorch's source (BSD 3-Clause). Their notices are in [`NOTICE.md`](NOTICE.md). **Reader V5's weights are CC BY-NC 4.0**, are downloaded from its author and aren't here. The authors haven't reviewed this. The small known sheet is made from the Vesuvius Challenge's open data and keeps its license, CC BY-NC 4.0, see [`DATA.md`](DATA.md).
+The code of our own is under the MIT license ([`LICENSE`](LICENSE)). The readers are by **Domenico Russo** (**Reader V5**, [`DomRusso2/reader-v5`](https://github.com/DomRusso2/reader-v5)) and the **Vesuvius Challenge** (**Reader V3**, [`ScrollPrize/villa`](https://github.com/ScrollPrize/villa)), and the scan format by the makers of **vc-delta3d**, all MIT. Some averages follow PyTorch's source (BSD 3-Clause). Their notices are in [`NOTICE.md`](NOTICE.md). **Reader V5's weights are `CC BY-NC 4.0`**, are downloaded from its author and aren't here. The authors haven't reviewed this. The small known sheet is made from the Vesuvius Challenge's open data and keeps its license, **`CC BY-NC 4.0`** — see [`DATA.md`](DATA.md).
 
-Related public fast-reader and single-fetch tools include [`inkrs`](https://github.com/praveenperera/inkrs) by praveenperera (November 2026, Rust multi-GPU Reader V3), [`sheetstream`](https://github.com/ricardokraft11/sheetstream) by Ricardo Macêdo (single-fetch scan blocks for Reader V5), [`reader-v5-fast`](https://github.com/Ammar-S-Malik/reader-v5-fast) by Ammar S. Malik, and [`DomRusso2/reader-v5#3`](https://github.com/DomRusso2/reader-v5/pull/3). We did not benchmark those implementations alongside ours.
+**Open-data & dataset citations:**
+
+- **EduceLab-Scrolls** (`arXiv:2304.02084`): Parsons, S., Parker, C. S., Chapman, C., Hayashida, M., & Seales, W. B. (2023). *EduceLab-Scrolls: Verifiable Volumetric Computed Tomography Data of Unopened Herculaneum Papyri*. [arXiv:2304.02084](https://arxiv.org/abs/2304.02084).
+- **Vesuvius Challenge Open Data** (`CC BY-NC 4.0`): Giorgio Angelotti, Stephen Parsons, Sean Johnson, Elian Rafael Dal Prà, Johannes Rudolph, Paul Tafforeau, Alessandro Mirone, Paul Henderson, Hendrik Schilling, Forrest McDonald, David Josey, Youssef Nader, C. Seth Parker, W. Brent Seales. *Vesuvius Challenge - CT Scans of Herculaneum Papyri*. [scrollprize.org/data](https://scrollprize.org/data)
+
+**Related prior public tools:** Related fast-reader and single-fetch tools include [`inkrs`](https://github.com/praveenperera/inkrs) by praveenperera (November 2026, Rust multi-GPU Reader V3), [`sheetstream`](https://github.com/ricardokraft11/sheetstream) by Ricardo Macêdo (single-fetch scan blocks for Reader V5), [`reader-v5-fast`](https://github.com/Ammar-S-Malik/reader-v5-fast) by Ammar S. Malik, and [`DomRusso2/reader-v5#3`](https://github.com/DomRusso2/reader-v5/pull/3). We did not benchmark those implementations alongside ours.
 
 ## How it was made
 
